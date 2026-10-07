@@ -1,3 +1,4 @@
+using Xunit;
 using Microsoft.EntityFrameworkCore;
 using VaultBackend.Data;
 using VaultBackend.Models;
