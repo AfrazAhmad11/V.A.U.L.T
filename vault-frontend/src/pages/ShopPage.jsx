@@ -38,15 +38,14 @@ function ShopPage() {
 
     setPurchasing(item.id)
     try {
-      const res = await api.post('/wallet/purchase', { itemName: item.name, costVp: item.cost })
+      const res = await api.post('/wallet/purchase', { productId: item.id })
       setVp(res.data.newVaultPoints)
-      
-      // Mock generating a gift card code
+
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
       const code = Array.from({length: 12}, () => chars[Math.floor(Math.random() * chars.length)]).join('')
       const formattedCode = `${code.slice(0,4)}-${code.slice(4,8)}-${code.slice(8,12)}`
-      
-      setSuccessCode({ item: item.name, code: formattedCode })
+
+      setSuccessCode({ item: res.data.itemName || item.name, code: formattedCode })
     } catch (err) {
       alert(err.response?.data?.message || 'Purchase failed')
     } finally {
@@ -98,8 +97,8 @@ function ShopPage() {
                   <img src="/vault-points.png" alt="VP" style={{width:'20px', height:'20px', verticalAlign:'middle', marginRight:'4px'}} />
                   {item.cost.toLocaleString()} VP
                 </span>
-                <button 
-                  onClick={() => handlePurchase(item)} 
+                <button
+                  onClick={() => handlePurchase(item)}
                   disabled={purchasing === item.id || vp < item.cost}
                   style={{...styles.buyBtn, opacity: vp < item.cost ? 0.5 : 1}}
                 >
@@ -111,7 +110,6 @@ function ShopPage() {
         ))}
       </div>
     </div>
-
   )
 }
 
@@ -122,7 +120,7 @@ const styles = {
   title: { fontFamily: 'Rajdhani, sans-serif', fontSize: '48px', fontWeight: '700', color: '#fff', letterSpacing: '1px', marginBottom: '8px' },
   sub: { color: '#8b8ba7', fontSize: '16px' },
   centered: { minHeight: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: '#060610' },
-  
+
   balanceCard: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#0F0F1E', padding: '24px 32px', borderRadius: '16px', border: '1px solid rgba(255,215,0,0.3)', marginBottom: '40px', background: 'linear-gradient(135deg, rgba(255,215,0,0.05), transparent)' },
   balanceLabel: { color: '#FFD700', fontSize: '12px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' },
   balanceAmount: { fontFamily: 'Rajdhani, sans-serif', fontSize: '36px', fontWeight: '700', color: '#FFD700', margin: 0 },

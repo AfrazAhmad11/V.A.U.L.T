@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using System.Security.Claims;
 using VaultBackend.Data;
 using VaultBackend.Models;
@@ -9,10 +10,6 @@ using Stripe;
 
 namespace VaultBackend.Controllers
 {
-    /// <summary>
-    /// Manages user wallet operations, including PKR deposits via Stripe
-    /// and Vault Points tracking.
-    /// </summary>
     [ApiController]
     [Route("api/wallet")]
     [Authorize]
@@ -20,15 +17,34 @@ namespace VaultBackend.Controllers
     {
         private readonly AppDbContext _db;
         private readonly IConfiguration _config;
+        private readonly IWebHostEnvironment _environment;
+        private readonly IMemoryCache _cache;
 
-        public WalletController(AppDbContext db, IConfiguration config) 
-        { 
-            _db = db; 
+        private static readonly IReadOnlyDictionary<int, ShopProduct> ShopCatalog =
+            new Dictionary<int, ShopProduct>
+            {
+                [1] = new("Steam Gift Card ($10)", 5000),
+                [2] = new("Xbox Game Pass (1 Month)", 7500),
+                [3] = new("Amazon Gift Card ($20)", 10000)
+            };
+
+        public WalletController(
+            AppDbContext db,
+            IConfiguration config,
+            IWebHostEnvironment environment,
+            IMemoryCache cache)
+        {
+            _db = db;
             _config = config;
+            _environment = environment;
+            _cache = cache;
             StripeConfiguration.ApiKey = _config["Stripe:SecretKey"];
         }
 
-        // GET /api/wallet/my-balance
+        private bool MockPaymentsEnabled =>
+            _environment.IsDevelopment() &&
+            _config.GetValue<bool>("Payments:EnableMockMode");
+
         [HttpGet("my-balance")]
         public async Task<IActionResult> GetBalance()
         {
@@ -49,7 +65,6 @@ namespace VaultBackend.Controllers
             });
         }
 
-        // POST /api/wallet/create-checkout-session
         [HttpPost("create-checkout-session")]
         public async Task<IActionResult> CreateCheckoutSession([FromBody] DepositRequest request)
         {
@@ -61,16 +76,31 @@ namespace VaultBackend.Controllers
             if (wallet == null) return NotFound(new { message = "Wallet not found" });
 
             var domain = "http://localhost:5173";
+
+            if (MockPaymentsEnabled)
+            {
+                var mockSessionId = "mock_session_" + Guid.NewGuid().ToString("N");
+                _cache.Set(
+                    $"mock-payment:{mockSessionId}",
+                    new MockPaymentSession(userId, request.Amount),
+                    TimeSpan.FromMinutes(10));
+
+                return Ok(new { url = domain + $"/wallet?session_id={mockSessionId}" });
+            }
+
+            if (string.IsNullOrWhiteSpace(_config["Stripe:SecretKey"]))
+                return StatusCode(503, new { message = "Payments are not configured on this environment." });
+
             var options = new SessionCreateOptions
             {
                 PaymentMethodTypes = new List<string> { "card" },
                 LineItems = new List<SessionLineItemOptions>
                 {
-                    new SessionLineItemOptions
+                    new()
                     {
                         PriceData = new SessionLineItemPriceDataOptions
                         {
-                            UnitAmount = (long)(request.Amount * 100), // Stripe expects cents
+                            UnitAmount = (long)(request.Amount * 100),
                             Currency = "pkr",
                             ProductData = new SessionLineItemPriceDataProductDataOptions
                             {
@@ -87,16 +117,9 @@ namespace VaultBackend.Controllers
                 Metadata = new Dictionary<string, string>
                 {
                     { "UserId", userId.ToString() },
-                    { "Amount", request.Amount.ToString() }
+                    { "Amount", request.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture) }
                 }
             };
-
-            if (_config["Stripe:SecretKey"] == "sk_test_dummykeyforpresentation1234")
-            {
-                // MOCK MODE FOR PRESENTATION: Bypasses Stripe and redirects immediately back to Wallet
-                var mockSessionId = "mock_session_" + Guid.NewGuid().ToString();
-                return Ok(new { url = domain + $"/wallet?session_id={mockSessionId}&mock_amount={request.Amount}" });
-            }
 
             try
             {
@@ -106,44 +129,58 @@ namespace VaultBackend.Controllers
             }
             catch (StripeException e)
             {
-                // If the dummy key is still being used, or an invalid key is provided, catch it gracefully.
                 var errorMsg = e.StripeError?.Message ?? e.Message;
-                return BadRequest(new { message = $"Stripe Error: {errorMsg}. Please ensure you have a valid Stripe Secret Key in appsettings.json!" });
+                return BadRequest(new { message = $"Stripe Error: {errorMsg}" });
             }
         }
 
-        // POST /api/wallet/verify-session
         [HttpPost("verify-session")]
         public async Task<IActionResult> VerifySession([FromBody] VerifySessionRequest request)
         {
             if (string.IsNullOrEmpty(request.SessionId))
                 return BadRequest(new { message = "Session ID is required" });
 
-            if (_config["Stripe:SecretKey"] == "sk_test_dummykeyforpresentation1234" && request.SessionId.StartsWith("mock_session_"))
+            if (request.SessionId.StartsWith("mock_session_", StringComparison.Ordinal))
             {
-                // MOCK MODE FOR PRESENTATION
-                decimal mockAmount = request.MockAmount ?? 500;
-                
-                var mockUserId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-                var mockWallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == mockUserId);
+                if (!MockPaymentsEnabled)
+                    return BadRequest(new { message = "Mock payment sessions are disabled." });
+
+                if (!_cache.TryGetValue<MockPaymentSession>(
+                        $"mock-payment:{request.SessionId}",
+                        out var mockSession) ||
+                    mockSession == null)
+                {
+                    return BadRequest(new { message = "Invalid or expired mock payment session." });
+                }
+
+                var currentUserId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+                if (mockSession.UserId != currentUserId)
+                    return Forbid();
+
+                var mockWallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == currentUserId);
                 if (mockWallet == null) return NotFound(new { message = "Wallet not found" });
 
-                var alreadyProcessedMock = await _db.Transactions.AnyAsync(t => t.Description.Contains(request.SessionId));
-                if (alreadyProcessedMock)
-                    return Ok(new { message = "Session already processed", newBalance = mockWallet.Balance });
-
-                mockWallet.Balance += mockAmount;
+                mockWallet.Balance += mockSession.Amount;
                 _db.Transactions.Add(new Transaction
                 {
                     WalletId = mockWallet.WalletId,
-                    Amount = mockAmount,
+                    Amount = mockSession.Amount,
                     Type = TransactionType.Deposit,
-                    Description = $"Stripe Deposit (Mock) {request.SessionId} - PKR {mockAmount:N0}"
+                    Description = $"Wallet Deposit (Mock) {request.SessionId} - PKR {mockSession.Amount:N0}"
                 });
-                await _db.SaveChangesAsync();
 
-                return Ok(new { message = $"PKR {mockAmount:N0} deposited successfully!", newBalance = mockWallet.Balance });
+                await _db.SaveChangesAsync();
+                _cache.Remove($"mock-payment:{request.SessionId}");
+
+                return Ok(new
+                {
+                    message = $"PKR {mockSession.Amount:N0} deposited successfully!",
+                    newBalance = mockWallet.Balance
+                });
             }
+
+            if (string.IsNullOrWhiteSpace(_config["Stripe:SecretKey"]))
+                return StatusCode(503, new { message = "Payments are not configured on this environment." });
 
             var service = new SessionService();
             Session session;
@@ -159,34 +196,44 @@ namespace VaultBackend.Controllers
             if (session.PaymentStatus != "paid")
                 return BadRequest(new { message = "Payment not completed" });
 
-            var userId = int.Parse(session.Metadata["UserId"]);
-            var amount = decimal.Parse(session.Metadata["Amount"]);
+            if (!session.Metadata.TryGetValue("UserId", out var userIdText) ||
+                !int.TryParse(userIdText, out var userId) ||
+                !session.Metadata.TryGetValue("Amount", out var amountText) ||
+                !decimal.TryParse(
+                    amountText,
+                    System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var amount))
+            {
+                return BadRequest(new { message = "Payment session metadata is invalid." });
+            }
+
+            var currentUser = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (userId != currentUser)
+                return Forbid();
 
             var wallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == userId);
             if (wallet == null) return NotFound(new { message = "Wallet not found" });
 
-            // Check if transaction already exists for this Stripe Session
             var alreadyProcessed = await _db.Transactions.AnyAsync(t => t.Description.Contains(session.Id));
             if (alreadyProcessed)
                 return Ok(new { message = "Session already processed", newBalance = wallet.Balance });
 
             wallet.Balance += amount;
 
-            var transaction = new Transaction
+            _db.Transactions.Add(new Transaction
             {
                 WalletId = wallet.WalletId,
                 Amount = amount,
                 Type = TransactionType.Deposit,
                 Description = $"Stripe Deposit {session.Id} - PKR {amount:N0}"
-            };
+            });
 
-            _db.Transactions.Add(transaction);
             await _db.SaveChangesAsync();
 
             return Ok(new { message = $"PKR {amount:N0} deposited successfully!", newBalance = wallet.Balance });
         }
 
-        // POST /api/wallet/convert
         [HttpPost("convert")]
         public async Task<IActionResult> Convert([FromBody] ConvertRequest request)
         {
@@ -201,7 +248,7 @@ namespace VaultBackend.Controllers
             if (wallet.Balance < request.AmountPkr)
                 return StatusCode(402, new { message = "Insufficient PKR balance" });
 
-            int vpAmount = (int)(request.AmountPkr / 5); // 5 PKR = 1 VP
+            int vpAmount = (int)(request.AmountPkr / 5);
             decimal actualPkrDeducted = vpAmount * 5;
 
             if (vpAmount <= 0)
@@ -220,40 +267,49 @@ namespace VaultBackend.Controllers
 
             await _db.SaveChangesAsync();
 
-            return Ok(new { message = $"Successfully converted to {(int)vpAmount:N0} VP!", newBalance = wallet.Balance, newVaultPoints = wallet.VaultPoints });
+            return Ok(new
+            {
+                message = $"Successfully converted to {vpAmount:N0} VP!",
+                newBalance = wallet.Balance,
+                newVaultPoints = wallet.VaultPoints
+            });
         }
 
-        // POST /api/wallet/purchase
         [HttpPost("purchase")]
         public async Task<IActionResult> Purchase([FromBody] PurchaseRequest request)
         {
-            if (request.CostVp <= 0)
-                return BadRequest(new { message = "Invalid cost" });
+            if (!ShopCatalog.TryGetValue(request.ProductId, out var product))
+                return BadRequest(new { message = "Unknown shop product" });
 
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
             var wallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == userId);
 
             if (wallet == null) return NotFound(new { message = "Wallet not found" });
 
-            if (wallet.VaultPoints < request.CostVp)
+            if (wallet.VaultPoints < product.CostVp)
                 return StatusCode(402, new { message = "Insufficient Vault Points" });
 
-            wallet.VaultPoints -= request.CostVp;
+            wallet.VaultPoints -= product.CostVp;
 
             _db.Transactions.Add(new Transaction
             {
                 WalletId = wallet.WalletId,
-                Amount = request.CostVp,
+                Amount = product.CostVp,
                 Type = TransactionType.Purchase,
-                Description = $"Purchased {request.ItemName} for {request.CostVp:N0} VP"
+                Description = $"Purchased {product.Name} for {product.CostVp:N0} VP"
             });
 
             await _db.SaveChangesAsync();
 
-            return Ok(new { message = $"Successfully purchased {request.ItemName}!", newVaultPoints = wallet.VaultPoints });
+            return Ok(new
+            {
+                message = $"Successfully purchased {product.Name}!",
+                itemName = product.Name,
+                costVp = product.CostVp,
+                newVaultPoints = wallet.VaultPoints
+            });
         }
 
-        // GET /api/wallet/transactions
         [HttpGet("transactions")]
         public async Task<IActionResult> GetTransactions()
         {
@@ -293,12 +349,13 @@ namespace VaultBackend.Controllers
     public class VerifySessionRequest
     {
         public string SessionId { get; set; } = string.Empty;
-        public decimal? MockAmount { get; set; }
     }
 
     public class PurchaseRequest
     {
-        public string ItemName { get; set; } = string.Empty;
-        public int CostVp { get; set; }
+        public int ProductId { get; set; }
     }
+
+    public record ShopProduct(string Name, int CostVp);
+    public record MockPaymentSession(int UserId, decimal Amount);
 }

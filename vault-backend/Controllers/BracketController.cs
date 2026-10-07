@@ -8,10 +8,6 @@ using VaultBackend.Services;
 
 namespace VaultBackend.Controllers
 {
-    /// <summary>
-    /// Handles the generation, retrieval, and status updates of tournament brackets.
-    /// Orchestrates real-time notifications to users via SignalR Hubs.
-    /// </summary>
     [ApiController]
     [Route("api/brackets")]
     public class BracketController : ControllerBase
@@ -25,7 +21,6 @@ namespace VaultBackend.Controllers
             _bracketService = bracketService;
         }
 
-        // POST: Start tournament + generate bracket
         [HttpPost("generate/{tournamentId}")]
         [Authorize(Roles = "Organizer,Admin")]
         public async Task<IActionResult> GenerateBracket(int tournamentId)
@@ -33,6 +28,10 @@ namespace VaultBackend.Controllers
             var tournament = await _db.Tournaments.FindAsync(tournamentId);
             if (tournament == null)
                 return NotFound(new { message = "Tournament not found" });
+
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.IsInRole("Admin") && tournament.OrganizerId != userId)
+                return Forbid();
 
             var existingBracket = await _db.Brackets
                 .FirstOrDefaultAsync(b => b.TournamentId == tournamentId);
@@ -57,7 +56,6 @@ namespace VaultBackend.Controllers
             });
         }
 
-        // GET: Fetch full bracket with all matches
         [HttpGet("{tournamentId}")]
         public async Task<IActionResult> GetBracket(int tournamentId)
         {

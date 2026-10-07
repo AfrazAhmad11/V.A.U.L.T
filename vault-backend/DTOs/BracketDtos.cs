@@ -1,6 +1,5 @@
 namespace VaultBackend.DTOs
 {
-    // ─── Bracket DTOs ─────────────────────────────────
     public class BracketResponseDto
     {
         public int BracketId { get; set; }
@@ -22,7 +21,6 @@ namespace VaultBackend.DTOs
         public string City { get; set; } = string.Empty;
     }
 
-    // ─── Match DTOs ───────────────────────────────────
     public class MatchResponseDto
     {
         public int MatchId { get; set; }
@@ -42,15 +40,24 @@ namespace VaultBackend.DTOs
 
     public class ReportMatchDto
     {
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
         public int Player1Score { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
         public int Player2Score { get; set; }
     }
 
-    // ─── Dispute DTOs ─────────────────────────────────
     public class CreateDisputeDto
     {
+        [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
         public int MatchId { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(2000, MinimumLength = 5)]
         public string Reason { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Url]
+        [System.ComponentModel.DataAnnotations.StringLength(2000)]
         public string? EvidenceUrl { get; set; }
     }
 
@@ -70,8 +77,10 @@ namespace VaultBackend.DTOs
 
     public class ResolveDisputeDto
     {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(2000, MinimumLength = 3)]
         public string Resolution { get; set; } = string.Empty;
-        public string Status { get; set; } = "Resolved"; // Resolved or Dismissed
+
         public int? WinnerId { get; set; }
     }
 }
