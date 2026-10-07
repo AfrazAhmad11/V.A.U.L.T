@@ -19,7 +19,7 @@
 - [Project Structure](#project-structure)
 - [User Roles](#user-roles)
 - [Database Schema](#database-schema)
-- [Team Members](#team-members)
+- [Project Author](#project-author)
 
 ---
 
@@ -305,12 +305,11 @@ V.A.U.L.T/
 
 ---
 
-## Team Members
+## Project Author
 
-| Member | Role | Contributions |
-|--------|------|--------------|
-| Afraz Ahmad | Full Stack Developer | Frontend Design, Backend API, Database Schema, Authentication, Bracket Algorithm, Dispute System, Documentation |
-| Aoun Raza | Full Stack Developer | Frontend UI/UX, React Pages, Testing,Documentation, Project Report |
+**Afraz Ahmad** — Sole developer and project owner.
+
+Designed and implemented the frontend, backend API, database schema, authentication, tournament and bracket systems, dispute handling, wallet/payment flows, real-time features, testing, and project documentation.
 
 ---
 
