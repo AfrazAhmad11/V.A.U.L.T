@@ -50,7 +50,7 @@ It features an integrated **Dual Economy (Fiat + Premium Currency)** and advance
 | **Backend** | ASP.NET Core Web API | .NET 8.0 |
 | **ORM** | Entity Framework Core | 8.0 |
 | **Database** | SQLite | via EF Core |
-| **Payment Gateway**| Stripe.net | 43.x |
+| **Payment Gateway**| Stripe.net | 51.x |
 | **Authentication** | JWT Bearer Tokens | HMAC-SHA256 |
 | **Password Hashing** | BCrypt.Net | Work factor 12 |
 | **API Docs** | Swagger / OpenAPI | Swashbuckle 6.x |
@@ -139,7 +139,10 @@ cd vault-backend
 # Restore NuGet packages
 dotnet restore
 
-# Apply database migrations (creates vault.db)
+# Configure a local JWT signing key (never commit it)
+dotnet user-secrets set "Jwt:Key" "replace-with-a-random-key-at-least-32-characters"
+
+# Apply database migrations (creates local, git-ignored vault.db)
 dotnet ef database update
 ```
 
@@ -191,11 +194,25 @@ Wait for: `Local: http://localhost:5173/`
 
 ---
 
-## Stripe Presentation Mode
+## Secure Payment Configuration
 
-To use real payments, add your Stripe test keys to `vault-backend/appsettings.json`. 
+Secrets are intentionally **not stored in the repository**.
 
-If the key is set to `"sk_test_dummykeyforpresentation1234"`, the backend safely activates **Presentation Mock Mode**. This bypasses Stripe entirely and immediately redirects back with a successful deposit simulation, allowing for flawless live university presentations without needing a developer account or internet access.
+For Stripe test payments, configure the key locally from `vault-backend`:
+
+```bash
+dotnet user-secrets set "Stripe:SecretKey" "sk_test_..."
+```
+
+For an offline university demo, you can explicitly enable the **development-only** mock flow:
+
+```bash
+dotnet user-secrets set "Payments:EnableMockMode" "true"
+```
+
+Mock payment sessions are created server-side, bound to the authenticated user and amount, expire after 10 minutes, and are disabled outside the Development environment.
+
+> Never commit JWT signing keys, Stripe keys, databases, or other secrets.
 
 ---
 
@@ -269,7 +286,7 @@ V.A.U.L.T/
 │   │   └── AppDbContext.cs       # EF Core database context
 │   ├── Program.cs                # App entry point & config
 │   ├── appsettings.json          # Configuration (DB, JWT, Stripe)
-│   └── vault.db                  # SQLite database file
+│   └── vault.db                  # Local SQLite database (generated, git-ignored)
 │
 └── vault-frontend/               # React + Vite SPA
     ├── src/

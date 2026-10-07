@@ -34,11 +34,7 @@ function WalletPage() {
 
     if (sessionId) {
       setVerifying(true)
-      const mockAmount = query.get('mock_amount')
-      api.post('/wallet/verify-session', { 
-        sessionId, 
-        mockAmount: mockAmount ? parseFloat(mockAmount) : null 
-      })
+      api.post('/wallet/verify-session', { sessionId })
         .then(() => {
           // Clean URL
           navigate('/wallet', { replace: true })
