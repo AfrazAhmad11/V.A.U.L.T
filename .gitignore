@@ -5,11 +5,17 @@ build/
 .env.*
 !.env.example
 .DS_Store
-vault-backend/bin/
-vault-backend/obj/
-vault-backend/appsettings.Development.json
-vault-backend/vault.db
-vault-backend/vault.db-shm
-vault-backend/vault.db-wal
 .vscode/
 .idea/
+
+# .NET build output
+**/bin/
+**/obj/
+
+# Local databases and transient SQLite files
+**/vault.db
+**/vault.db-shm
+**/vault.db-wal
+
+# Local-only configuration/secrets
+**/appsettings.Development.json
