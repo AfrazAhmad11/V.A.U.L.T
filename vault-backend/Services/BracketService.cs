@@ -20,13 +20,18 @@ namespace VaultBackend.Services
 
         public async Task<Bracket> GenerateSingleEliminationBracket(int tournamentId)
         {
+            // Freeze membership while taking the seeding snapshot and starting play.
+            await using var transaction = await _db.Database.BeginTransactionAsync();
             var tournament = await _db.Tournaments
                 .FirstOrDefaultAsync(t => t.TournamentId == tournamentId);
 
             if (tournament == null)
                 throw new InvalidOperationException("Tournament not found");
 
+            // The controller may have tracked this entity before the writer lock.
+            await _db.Entry(tournament).ReloadAsync();
             if (tournament.Status == TournamentStatus.InProgress ||
+                tournament.Status == TournamentStatus.Completed ||
                 await _db.Brackets.AnyAsync(b => b.TournamentId == tournamentId))
             {
                 throw new InvalidOperationException("Tournament bracket already generated");
@@ -134,6 +139,7 @@ namespace VaultBackend.Services
 
             tournament.Status = TournamentStatus.InProgress;
             await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return bracket;
         }

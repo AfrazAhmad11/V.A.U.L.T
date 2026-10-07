@@ -23,12 +23,14 @@ This roadmap prioritizes **correctness, security, testability, and operational r
 
 These changes should happen before adding new tournament formats.
 
-- Persist `Tournament.StartsAt` in the database; it is currently not mapped.
-- Add a composite unique constraint for `TournamentRegistration(TournamentId, UserId)`.
-- Make join/refund/payout operations transactional.
-- Protect tournament capacity from concurrent joins.
-- Add explicit lifecycle invariants for Open → FillingFast → Full → InProgress → Completed.
-- Add integration tests around registration capacity, duplicate joins, refunds, and tournament ownership.
+- ✅ Persist `Tournament.StartsAt` and preserve supplied schedules.
+- ✅ Add a composite unique constraint for `TournamentRegistration(TournamentId, UserId)`.
+- ✅ Make joins and cancellation refunds transactional; payout settlement remains a follow-up.
+- ✅ Protect capacity from concurrent joins and capacity edits using SQLite write transactions.
+- ✅ Enforce registration states and serialize bracket start against joins; broader lifecycle/settlement invariants remain.
+- ✅ Add SQLite integration coverage for schedules, duplicate joins, capacity, entry fees, rollback, cancellation refunds, and concurrent registration/bracket start. Broader ownership/refund/payout coverage remains.
+
+See [registration integrity notes](docs/tournament-registration-integrity.md) for the persisted count invariant, migration prerequisites, and remaining limits.
 
 **Exit criteria:** simultaneous requests cannot overbook a tournament, duplicate a registration, or partially modify wallet/tournament state.
 

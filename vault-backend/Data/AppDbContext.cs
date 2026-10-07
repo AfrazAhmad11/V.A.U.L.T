@@ -26,12 +26,25 @@ namespace VaultBackend.Data
 
             // Tournament → Organizer
             modelBuilder.Entity<Tournament>()
+                .Property(t => t.StartsAt)
+                .HasConversion(
+                    value => value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : value,
+                    value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+            modelBuilder.Entity<Tournament>()
                 .HasOne(t => t.Organizer)
                 .WithMany(u => u.OrganizedTournaments)
                 .HasForeignKey(t => t.OrganizerId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // TournamentRegistration
+            modelBuilder.Entity<TournamentRegistration>()
+                .HasIndex(r => new { r.TournamentId, r.UserId }).IsUnique();
+
+            // Detect stale wallet writes from other flows instead of overwriting a join debit.
+            modelBuilder.Entity<Wallet>()
+                .Property(w => w.Balance).IsConcurrencyToken();
+
             modelBuilder.Entity<TournamentRegistration>()
                 .HasOne(r => r.Tournament)
                 .WithMany(t => t.Registrations)

@@ -177,6 +177,9 @@ namespace VaultBackend.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
@@ -215,9 +218,10 @@ namespace VaultBackend.Migrations
 
                     b.HasKey("RegistrationId");
 
-                    b.HasIndex("TournamentId");
-
                     b.HasIndex("UserId");
+
+                    b.HasIndex("TournamentId", "UserId")
+                        .IsUnique();
 
                     b.ToTable("TournamentRegistrations");
                 });
@@ -317,6 +321,7 @@ namespace VaultBackend.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal>("Balance")
+                        .IsConcurrencyToken()
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime>("CreatedAt")

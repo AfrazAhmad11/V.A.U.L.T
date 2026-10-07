@@ -106,7 +106,7 @@ namespace VaultBackend.Controllers
                 IsVerifiedCafe = dto.IsVerifiedCafe,
                 TargetInstitution = string.IsNullOrEmpty(dto.TargetInstitution) ? null : dto.TargetInstitution,
                 OrganizerId = userId,
-                StartsAt = dto.StartsAt == default ? DateTime.UtcNow.AddDays(7) : dto.StartsAt
+                StartsAt = dto.StartsAt ?? DateTime.UtcNow.AddDays(7)
             };
 
             _db.Tournaments.Add(tournament);
@@ -122,25 +122,35 @@ namespace VaultBackend.Controllers
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
+            // Microsoft.Data.Sqlite begins an immediate (non-deferred) transaction.
+            // Acquire the writer lock BEFORE reading capacity, membership or balance.
+            await using var transaction = await _db.Database.BeginTransactionAsync();
             var tournament = await _db.Tournaments.FindAsync(id);
             if (tournament == null) return NotFound();
-
-            if (tournament.FilledSlots >= tournament.MaxSlots)
-                return BadRequest(new { message = "Tournament is full" });
-
-            var user = await _db.Users.FindAsync(userId);
-            if (!string.IsNullOrEmpty(tournament.TargetInstitution))
-            {
-                if (user?.Institution != tournament.TargetInstitution)
-                    return StatusCode(403, new { message = $"This is a University War exclusive to {tournament.TargetInstitution}." });
-            }
 
             var alreadyJoined = await _db.TournamentRegistrations
                 .AnyAsync(r => r.TournamentId == id && r.UserId == userId);
             if (alreadyJoined)
                 return BadRequest(new { message = "Already joined this tournament" });
 
-            // Wallet Escrow: Deduct entry fee
+            if (tournament.Status == TournamentStatus.Full)
+                return BadRequest(new { message = "Tournament is full" });
+            if (tournament.Status != TournamentStatus.Open && tournament.Status != TournamentStatus.FillingFast)
+                return BadRequest(new { message = "Tournament is not accepting registrations" });
+
+            var registrationCount = await _db.TournamentRegistrations.CountAsync(r => r.TournamentId == id);
+            if (registrationCount >= tournament.MaxSlots)
+                return BadRequest(new { message = "Tournament is full" });
+
+            var user = await _db.Users.FindAsync(userId);
+            if (user == null) return NotFound(new { message = "User not found" });
+            if (!string.IsNullOrEmpty(tournament.TargetInstitution))
+            {
+                if (user?.Institution != tournament.TargetInstitution)
+                    return StatusCode(403, new { message = $"This is a University War exclusive to {tournament.TargetInstitution}." });
+            }
+
+            // Entry fee debit and ledger entry commit with the registration (not escrow).
             if (tournament.EntryFee > 0)
             {
                 var wallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == userId);
@@ -168,14 +178,11 @@ namespace VaultBackend.Controllers
             };
 
             _db.TournamentRegistrations.Add(registration);
-            tournament.FilledSlots++;
-
-            if (tournament.FilledSlots >= tournament.MaxSlots)
-                tournament.Status = TournamentStatus.Full;
-            else if (tournament.FilledSlots >= tournament.MaxSlots * 0.75)
-                tournament.Status = TournamentStatus.FillingFast;
+            tournament.FilledSlots = registrationCount + 1;
+            tournament.Status = CapacityStatus(tournament.FilledSlots, tournament.MaxSlots);
 
             await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
             return StatusCode(201, new { message = "Successfully joined tournament!" });
         }
 
@@ -185,11 +192,16 @@ namespace VaultBackend.Controllers
         public async Task<IActionResult> Update(int id, [FromBody] CreateTournamentDto dto)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            await using var transaction = await _db.Database.BeginTransactionAsync();
             var tournament = await _db.Tournaments.FindAsync(id);
             if (tournament == null) return NotFound(new { message = "Tournament not found" });
             if (tournament.OrganizerId != userId) return Forbid();
             if (tournament.Status == TournamentStatus.InProgress || tournament.Status == TournamentStatus.Completed)
                 return BadRequest(new { message = "Cannot edit a tournament that is in progress or completed" });
+
+            var registrationCount = await _db.TournamentRegistrations.CountAsync(r => r.TournamentId == id);
+            if (dto.MaxSlots < registrationCount)
+                return BadRequest(new { message = "Capacity cannot be less than the registered player count" });
 
             tournament.Title = dto.Title;
             tournament.GameTitle = dto.GameTitle;
@@ -197,12 +209,15 @@ namespace VaultBackend.Controllers
             tournament.PrizePool = dto.PrizePool;
             tournament.EntryFee = dto.EntryFee;
             tournament.MaxSlots = dto.MaxSlots;
+            tournament.FilledSlots = registrationCount;
+            tournament.Status = CapacityStatus(registrationCount, dto.MaxSlots);
             tournament.City = dto.City;
             tournament.Rules = dto.Rules;
             tournament.IsVerifiedCafe = dto.IsVerifiedCafe;
-            tournament.StartsAt = dto.StartsAt;
+            tournament.StartsAt = dto.StartsAt ?? tournament.StartsAt;
 
             await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
             return Ok(new { message = "Tournament updated successfully" });
         }
 
@@ -212,6 +227,7 @@ namespace VaultBackend.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            await using var transaction = await _db.Database.BeginTransactionAsync();
             var tournament = await _db.Tournaments.FindAsync(id);
             if (tournament == null) return NotFound(new { message = "Tournament not found" });
             if (tournament.OrganizerId != userId) return Forbid();
@@ -254,9 +270,14 @@ namespace VaultBackend.Controllers
             }
             _db.Tournaments.Remove(tournament);
             await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return Ok(new { message = "Tournament deleted. All entry fees refunded." });
         }
+
+        private static TournamentStatus CapacityStatus(int count, int capacity) =>
+            count >= capacity ? TournamentStatus.Full :
+            count >= capacity * 0.75 ? TournamentStatus.FillingFast : TournamentStatus.Open;
 
         /// <summary>
         /// Retrieves a unified list of players for a tournament.
