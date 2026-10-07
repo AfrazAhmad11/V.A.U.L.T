@@ -16,8 +16,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet restore
+      - run: dotnet restore ../vault-backend.Tests/vault-backend.Tests.csproj
       - run: dotnet build --configuration Release --no-restore
+      - run: dotnet test ../vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore
 
   frontend:
     runs-on: ubuntu-latest
