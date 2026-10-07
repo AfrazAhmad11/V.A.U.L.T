@@ -1,6 +1,8 @@
 # V.A.U.L.T. Software Testing & Quality Assurance Report
 
-This report documents the functional testing and Boundary Value Analysis (BVA) performed for the V.A.U.L.T. platform to ensure system reliability and integrity.
+This report documents the original coursework functional testing and Boundary Value Analysis (BVA) performed for the V.A.U.L.T. platform.
+
+> **Testing status:** The test cases below are primarily manual QA records from the university submission. Executable regression tests now live in `vault-backend.Tests/`, and GitHub Actions builds both applications and runs the backend test suite on pull requests and pushes to `main`.
 
 ---
 

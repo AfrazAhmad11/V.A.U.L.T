@@ -19,6 +19,7 @@
 - [Project Structure](#project-structure)
 - [User Roles](#user-roles)
 - [Database Schema](#database-schema)
+- [Engineering Roadmap](#engineering-roadmap)
 - [Project Author](#project-author)
 
 ---
@@ -319,6 +320,14 @@ V.A.U.L.T/
 | **Player** | Register, login, join tournaments, view brackets, report scores, file disputes, manage profile, deposit wallet |
 | **Organizer** | All Player permissions + create tournaments, generate brackets, view & resolve disputes |
 | **Admin** | All Organizer permissions + full system access |
+
+---
+
+## Engineering Roadmap
+
+The project is now under active engineering hardening. CI, repository cleanup, secure local configuration, server-authoritative shop pricing, organizer authorization checks, competitive bracket seeding, and automated bracket tests are in place.
+
+See [ROADMAP.md](ROADMAP.md) for the prioritized path from university prototype to production-ready tournament platform.
 
 ---
 
