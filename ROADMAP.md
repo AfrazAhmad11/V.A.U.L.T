@@ -1,0 +1,138 @@
+# V.A.U.L.T Engineering Roadmap
+
+This roadmap prioritizes **correctness, security, testability, and operational readiness before feature expansion**.
+
+## Status
+
+- ✅ **Foundation hardening completed**
+  - Repository structure cleaned.
+  - Generated binaries and the tracked SQLite database removed from the active tree.
+  - JWT/Stripe secrets removed from source-controlled configuration.
+  - Development mock payments are server-bound and Development-only.
+  - Shop pricing is server-authoritative.
+  - Organizer ownership checks added for bracket/dispute operations.
+  - Server-side DTO validation added.
+  - GitHub Actions CI added.
+- ✅ **Bracket integrity completed**
+  - Deterministic competitive seeding.
+  - Safe non-power-of-two bye placement.
+  - Automated xUnit coverage for 3, 5, 6, 7, and 8-player fields.
+  - Duplicate bracket generation rejected.
+
+## P1 — Data Integrity
+
+These changes should happen before adding new tournament formats.
+
+- Persist `Tournament.StartsAt` in the database; it is currently not mapped.
+- Add a composite unique constraint for `TournamentRegistration(TournamentId, UserId)`.
+- Make join/refund/payout operations transactional.
+- Protect tournament capacity from concurrent joins.
+- Add explicit lifecycle invariants for Open → FillingFast → Full → InProgress → Completed.
+- Add integration tests around registration capacity, duplicate joins, refunds, and tournament ownership.
+
+**Exit criteria:** simultaneous requests cannot overbook a tournament, duplicate a registration, or partially modify wallet/tournament state.
+
+## P1 — Match Result Integrity
+
+The current score flow still needs a confirmation model suitable for competitive play.
+
+- First participant submits a proposed result.
+- Opponent confirms the same result before the match becomes final.
+- Conflicting reports automatically freeze the match and open a dispute.
+- Bracket advancement occurs only after confirmation or organizer/admin resolution.
+- Final prize payout occurs only after the final result is confirmed/resolved.
+- Resolution must safely replace an incorrectly advanced winner downstream.
+- Add idempotency so repeated requests cannot advance/payout twice.
+
+**Exit criteria:** one participant cannot unilaterally decide a match or trigger a prize payout.
+
+## P1 — Wallet and Prize Economy
+
+Treat any PKR/VP path as financial state, not ordinary CRUD.
+
+- Introduce a funded tournament prize escrow instead of creating prize money at finalization.
+- Move reward catalog data to a server-side domain/data source.
+- Use Stripe webhooks as the authoritative live-payment confirmation path.
+- Add explicit transaction identifiers/idempotency keys instead of relying on description text.
+- Make the wallet ledger append-oriented and auditable.
+- Add automated tests for deposits, conversion, purchases, refunds, entry fees, and payouts.
+
+**Exit criteria:** every balance change can be traced to exactly one validated business event.
+
+## P1 — Institution and Organizer Trust
+
+- Stop treating an email suffix alone as verified institutional identity.
+- Model verification as Pending / Verified / Rejected.
+- Require verified affiliation for institution-locked tournaments.
+- Define an organizer approval/role-grant workflow instead of relying on manually seeded roles.
+- Add audit records for admin/organizer actions.
+
+## P2 — Backend Architecture
+
+Reduce controller responsibilities as the domain grows.
+
+Target direction:
+
+```
+API Controllers
+      ↓
+Application Services
+      ↓
+Domain Rules
+      ↓
+EF Core / External Providers
+```
+
+Recommended services:
+
+- `TournamentService`
+- `MatchService`
+- `DisputeService`
+- `WalletService`
+- `PaymentService`
+- `InstitutionVerificationService`
+
+Also add centralized exception handling, structured logging, cancellation tokens, and consistent API error responses.
+
+## P2 — Production Infrastructure
+
+After domain integrity is covered by tests:
+
+- PostgreSQL for hosted environments.
+- Dockerfiles and local Docker Compose.
+- Environment-specific CORS/origin configuration.
+- HTTPS-only production configuration.
+- Rate limiting for authentication/payment/reporting endpoints.
+- Health/readiness endpoints.
+- Structured logs and request correlation IDs.
+- Database backup/restore procedure.
+- Staging environment before production.
+
+## P3 — Product Expansion
+
+Only after the P1/P2 foundations are stable:
+
+- Team/squad tournaments.
+- Round-robin and double-elimination formats.
+- Invitations and waitlists.
+- Organizer dashboards and analytics.
+- Email/in-app notifications.
+- Rankings, seasons, achievements, and player history.
+- Moderation and audit tooling.
+- Real reward fulfillment instead of client-generated presentation codes.
+
+## Portfolio / Release Target
+
+A strong public release should demonstrate:
+
+- Green CI on every PR.
+- Meaningful automated backend coverage for brackets, registration, authorization, disputes, and wallet flows.
+- No secrets or user databases in the active repository tree.
+- One-command documented local setup.
+- Deployed demo environment.
+- Architecture diagram and API documentation that match the implementation.
+- Screenshots/demo video in the README.
+
+## Repository History Note
+
+The old JWT value and previously tracked database/build artifacts remain accessible in historical commits even though they are removed from the current tree. **Never reuse the old JWT key.** If the historical SQLite database ever contained real or sensitive user data, scrub those paths from Git history with a coordinated history rewrite before treating the repository as production-safe.
