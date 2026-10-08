@@ -94,7 +94,10 @@ namespace VaultBackend.Services
                     continue;
 
                 var nextMatchNumber = (int)Math.Ceiling(matchNumber / 2.0);
-                match.NextMatchId = allMatches[(round + 1, nextMatchNumber)].MatchId;
+                var next = allMatches[(round + 1, nextMatchNumber)];
+                match.NextMatchId = next.MatchId;
+                if (matchNumber % 2 == 1) next.Player1SourceMatchId = match.MatchId;
+                else next.Player2SourceMatchId = match.MatchId;
             }
 
             await _db.SaveChangesAsync();

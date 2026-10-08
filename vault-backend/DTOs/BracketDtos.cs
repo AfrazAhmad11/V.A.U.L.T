@@ -23,6 +23,19 @@ namespace VaultBackend.DTOs
 
     public class MatchResponseDto
     {
+        public static MatchResponseDto FromMatch(VaultBackend.Models.Match m) => new()
+        {
+            MatchId = m.MatchId, Round = m.Round, MatchNumber = m.MatchNumber,
+            Player1Id = m.Player1Id, Player2Id = m.Player2Id,
+            Player1Name = m.Player1?.Username ?? "TBD", Player2Name = m.Player2?.Username ?? "TBD",
+            WinnerId = m.WinnerId, WinnerName = m.Winner?.Username,
+            Player1Score = m.Player1Score, Player2Score = m.Player2Score,
+            Status = m.Status.ToString(), NextMatchId = m.NextMatchId,
+            ReportedByUserId = m.ReportedByUserId, ProposedPlayer1Score = m.ProposedPlayer1Score,
+            ProposedPlayer2Score = m.ProposedPlayer2Score, ProposalId = m.ProposalId,
+            SubmittedAt = m.SubmittedAt, ConfirmedByUserId = m.ConfirmedByUserId, FinalizedAt = m.FinalizedAt
+        };
+
         public int MatchId { get; set; }
         public int Round { get; set; }
         public int MatchNumber { get; set; }
@@ -34,6 +47,13 @@ namespace VaultBackend.DTOs
         public string? WinnerName { get; set; }
         public int? Player1Score { get; set; }
         public int? Player2Score { get; set; }
+        public int? ReportedByUserId { get; set; }
+        public int? ProposedPlayer1Score { get; set; }
+        public int? ProposedPlayer2Score { get; set; }
+        public Guid? ProposalId { get; set; }
+        public DateTime? SubmittedAt { get; set; }
+        public int? ConfirmedByUserId { get; set; }
+        public DateTime? FinalizedAt { get; set; }
         public string Status { get; set; } = string.Empty;
         public int? NextMatchId { get; set; }
     }
@@ -45,6 +65,21 @@ namespace VaultBackend.DTOs
 
         [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
         public int Player2Score { get; set; }
+    }
+
+    public class ConfirmMatchDto
+    {
+        public Guid ProposalId { get; set; }
+    }
+
+    public class RejectMatchDto : ConfirmMatchDto
+    {
+        [System.ComponentModel.DataAnnotations.Url]
+        [System.ComponentModel.DataAnnotations.StringLength(2000)]
+        public string? EvidenceUrl { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(2000, MinimumLength = 5)]
+        public string Reason { get; set; } = string.Empty;
     }
 
     public class CreateDisputeDto
@@ -63,6 +98,11 @@ namespace VaultBackend.DTOs
 
     public class DisputeResponseDto
     {
+        public int? Player1Id { get; set; }
+        public string? Player1Name { get; set; }
+        public int? Player2Id { get; set; }
+        public string? Player2Name { get; set; }
+        public int? ResolvedByUserId { get; set; }
         public int DisputeId { get; set; }
         public int MatchId { get; set; }
         public int FiledByUserId { get; set; }
@@ -82,5 +122,11 @@ namespace VaultBackend.DTOs
         public string Resolution { get; set; } = string.Empty;
 
         public int? WinnerId { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+        public int? Player1Score { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+        public int? Player2Score { get; set; }
     }
 }

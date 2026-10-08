@@ -25,7 +25,7 @@ These changes should happen before adding new tournament formats.
 
 - ✅ Persist `Tournament.StartsAt` and preserve supplied schedules.
 - ✅ Add a composite unique constraint for `TournamentRegistration(TournamentId, UserId)`.
-- ✅ Make joins and cancellation refunds transactional; payout settlement remains a follow-up.
+- ✅ Make joins and cancellation refunds transactional; match settlement is now transactional as well.
 - ✅ Protect capacity from concurrent joins and capacity edits using SQLite write transactions.
 - ✅ Enforce registration states and serialize bracket start against joins; broader lifecycle/settlement invariants remain.
 - ✅ Add SQLite integration coverage for schedules, duplicate joins, capacity, entry fees, rollback, cancellation refunds, and concurrent registration/bracket start. Broader ownership/refund/payout coverage remains.
@@ -36,15 +36,16 @@ See [registration integrity notes](docs/tournament-registration-integrity.md) fo
 
 ## P1 — Match Result Integrity
 
-The current score flow still needs a confirmation model suitable for competitive play.
+- ✅ Persist a participant proposal and require explicit opponent confirmation.
+- ✅ Freeze conflicting/rejected reports and require owning organizer/admin resolution.
+- ✅ Centralize finalization, provenance-checked advancement and downstream activation.
+- ✅ Reject corrections after a downstream result/proposal/dispute exists.
+- ✅ Settle confirmed/resolved finals atomically with a unique durable tournament marker.
+- ✅ Cover retries, ownership, bracket corrections, write failures and concurrent settlement on SQLite.
 
-- First participant submits a proposed result.
-- Opponent confirms the same result before the match becomes final.
-- Conflicting reports automatically freeze the match and open a dispute.
-- Bracket advancement occurs only after confirmation or organizer/admin resolution.
-- Final prize payout occurs only after the final result is confirmed/resolved.
-- Resolution must safely replace an incorrectly advanced winner downstream.
-- Add idempotency so repeated requests cannot advance/payout twice.
+See [match result integrity notes](docs/match-result-integrity.md) for API changes,
+legacy migration policy and the boundary for automatic correction. Funded escrow remains
+an economy milestone.
 
 **Exit criteria:** one participant cannot unilaterally decide a match or trigger a prize payout.
 

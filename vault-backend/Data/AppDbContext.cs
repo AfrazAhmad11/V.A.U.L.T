@@ -16,6 +16,8 @@ namespace VaultBackend.Data
         public DbSet<Match> Matches { get; set; }
         public DbSet<Dispute> Disputes { get; set; }
 
+        public DbSet<TournamentSettlement> TournamentSettlements { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             // User
@@ -120,7 +122,29 @@ namespace VaultBackend.Data
                 .HasForeignKey(d => d.FiledByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // ─── Decimal precision ────────────────────────────
+            // Durable settlement and result audit relationships.
+            modelBuilder.Entity<TournamentSettlement>().HasKey(s => s.TournamentId);
+            modelBuilder.Entity<TournamentSettlement>().HasOne<Tournament>().WithMany()
+                .HasForeignKey(s => s.TournamentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<TournamentSettlement>().HasOne<Match>().WithMany()
+                .HasForeignKey(s => s.MatchId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<TournamentSettlement>().HasOne<User>().WithMany()
+                .HasForeignKey(s => s.WinnerId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<TournamentSettlement>().HasOne(s => s.Transaction).WithMany()
+                .HasForeignKey(s => s.TransactionId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<TournamentSettlement>().HasIndex(s => s.TransactionId).IsUnique();
+            modelBuilder.Entity<TournamentSettlement>().Property(s => s.Amount).HasColumnType("decimal(18,2)");
+            modelBuilder.Entity<Match>().HasOne<Match>().WithMany()
+                .HasForeignKey(m => m.Player1SourceMatchId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Match>().HasOne<Match>().WithMany()
+                .HasForeignKey(m => m.Player2SourceMatchId).OnDelete(DeleteBehavior.Restrict);
+            foreach (var property in new[] { "ReportedByUserId", "ConfirmedByUserId", "RejectedByUserId" })
+                modelBuilder.Entity<Match>().HasOne<User>().WithMany()
+                    .HasForeignKey(property).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Dispute>().HasOne<User>().WithMany()
+                .HasForeignKey(d => d.ResolvedByUserId).OnDelete(DeleteBehavior.Restrict);
+
+            // Decimal precision
             modelBuilder.Entity<Tournament>()
                 .Property(t => t.PrizePool).HasColumnType("decimal(18,2)");
             modelBuilder.Entity<Tournament>()

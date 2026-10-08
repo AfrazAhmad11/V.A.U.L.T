@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace VaultBackend.Models
 {
-    public enum MatchStatus { Pending, InProgress, Completed, Disputed }
+    public enum MatchStatus { Pending, InProgress, Completed, Disputed, AwaitingConfirmation }
 
     public class Match
     {
@@ -20,6 +20,20 @@ namespace VaultBackend.Models
         // Scores
         public int? Player1Score { get; set; }
         public int? Player2Score { get; set; }
+
+        // Pending claims are separate from authoritative scores.
+        public int? ReportedByUserId { get; set; }
+        public int? ProposedPlayer1Score { get; set; }
+        public int? ProposedPlayer2Score { get; set; }
+        public DateTime? SubmittedAt { get; set; }
+        public Guid? ProposalId { get; set; }
+        public int? ConfirmedByUserId { get; set; }
+        public DateTime? ConfirmedAt { get; set; }
+        public int? RejectedByUserId { get; set; }
+        public DateTime? RejectedAt { get; set; }
+        public DateTime? FinalizedAt { get; set; }
+        public int? Player1SourceMatchId { get; set; }
+        public int? Player2SourceMatchId { get; set; }
 
         // Status
         public MatchStatus Status { get; set; } = MatchStatus.Pending;
