@@ -1,4 +1,5 @@
 using Xunit;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using VaultBackend.Data;
 using VaultBackend.Models;
@@ -135,11 +136,15 @@ public class BracketServiceTests
 
     private static AppDbContext CreateDb()
     {
+        var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseSqlite(connection, contextOwnsConnection: true)
             .Options;
 
-        return new AppDbContext(options);
+        var db = new AppDbContext(options);
+        db.Database.EnsureCreated();
+        return db;
     }
 
     private static async Task<(Tournament Tournament, List<User> Players)> SeedTournamentAsync(

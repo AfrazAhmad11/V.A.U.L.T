@@ -36,7 +36,7 @@ namespace VaultBackend.DTOs
         [StringLength(150)]
         public string? TargetInstitution { get; set; }
 
-        public DateTime StartsAt { get; set; }
+        public DateTime? StartsAt { get; set; }
     }
 
     public class TournamentResponseDto
