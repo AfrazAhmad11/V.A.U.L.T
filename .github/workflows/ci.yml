@@ -49,8 +49,9 @@ jobs:
             -e 'ConnectionStrings__DefaultConnection=Host=127.0.0.1;Port=1;Database=unavailable;Username=unavailable;SSL Mode=VerifyFull' \
             vault-staging:test
           trap 'docker logs vault-smoke; docker rm -f vault-smoke' EXIT
-          test "$(docker exec vault-smoke id -u)" != "0"
-          curl --retry 15 --retry-connrefused --retry-delay 2 --fail http://localhost:18081/health/live
+          uid=$(docker exec vault-smoke id -u)
+          test -n "$uid" && test "$uid" != "0"
+          curl --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 --fail http://localhost:18081/health/live
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18081/health/ready)" = "503"
 
   frontend:
