@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { getTournaments } from '../api/tournaments'
 import api from '../api/config'
 import confetti from 'canvas-confetti'
-import * as signalR from '@microsoft/signalr'
+import { connectTournamentHub } from '../api/tournamentHub'
 
 /**
  * BracketPage Component
@@ -81,29 +81,7 @@ function BracketPage() {
 
         fetchInitialData()
 
-        const connection = new signalR.HubConnectionBuilder()
-            .withUrl('http://localhost:5223/tournamentHub')
-            .withAutomaticReconnect()
-            .build()
-
-        connection.start()
-            .then(() => {
-                console.log('Connected to Tournament Hub')
-                connection.invoke("JoinTournamentGroup", id.toString())
-            })
-            .catch(err => console.error('SignalR Connection Error: ', err))
-
-        connection.on("MatchUpdated", (matchId, winnerId) => {
-            console.log(`Match ${matchId} updated! Refreshing bracket...`)
-            fetchBracket()
-        })
-
-        return () => {
-            if (connection.state === signalR.HubConnectionState.Connected) {
-                connection.invoke("LeaveTournamentGroup", id.toString())
-            }
-            connection.stop()
-        }
+        return connectTournamentHub(id, fetchBracket)
     }, [id])
 
     // Countdown Timer Effect

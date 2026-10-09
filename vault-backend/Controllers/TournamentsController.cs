@@ -122,9 +122,7 @@ namespace VaultBackend.Controllers
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-            // Microsoft.Data.Sqlite begins an immediate (non-deferred) transaction.
-            // Acquire the writer lock BEFORE reading capacity, membership or balance.
-            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await using var transaction = await _db.BeginTournamentTransactionAsync(id);
             var tournament = await _db.Tournaments.FindAsync(id);
             if (tournament == null) return NotFound();
 
@@ -192,7 +190,7 @@ namespace VaultBackend.Controllers
         public async Task<IActionResult> Update(int id, [FromBody] CreateTournamentDto dto)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await using var transaction = await _db.BeginTournamentTransactionAsync(id);
             var tournament = await _db.Tournaments.FindAsync(id);
             if (tournament == null) return NotFound(new { message = "Tournament not found" });
             if (tournament.OrganizerId != userId) return Forbid();
@@ -227,7 +225,7 @@ namespace VaultBackend.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await using var transaction = await _db.BeginTournamentTransactionAsync(id);
             var tournament = await _db.Tournaments.FindAsync(id);
             if (tournament == null) return NotFound(new { message = "Tournament not found" });
             if (tournament.OrganizerId != userId) return Forbid();
@@ -295,13 +293,14 @@ namespace VaultBackend.Controllers
                 .ToListAsync();
 
             // 2. Get players from bracket matches (as fallback/supplement)
-            var bracketPlayers = await _db.Matches
+            var bracketMatches = await _db.Matches
                 .Where(m => m.Bracket.TournamentId == id)
                 .Include(m => m.Player1)
                 .Include(m => m.Player2)
-                .SelectMany(m => new[] { m.Player1, m.Player2 })
-                .Where(u => u != null)
+                .Select(m => new { m.Player1, m.Player2 })
                 .ToListAsync();
+            var bracketPlayers = bracketMatches.SelectMany(m => new[] { m.Player1, m.Player2 })
+                .Where(u => u != null);
 
             // 3. Merge and De-duplicate
             var allPlayers = regs.Concat(bracketPlayers)

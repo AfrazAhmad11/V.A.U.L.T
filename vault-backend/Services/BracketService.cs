@@ -21,7 +21,7 @@ namespace VaultBackend.Services
         public async Task<Bracket> GenerateSingleEliminationBracket(int tournamentId)
         {
             // Freeze membership while taking the seeding snapshot and starting play.
-            await using var transaction = await _db.Database.BeginTransactionAsync();
+            await using var transaction = await _db.BeginTournamentTransactionAsync(tournamentId);
             var tournament = await _db.Tournaments
                 .FirstOrDefaultAsync(t => t.TournamentId == tournamentId);
 

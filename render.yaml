@@ -1,0 +1,27 @@
+# No database, disk, cron, worker, or paid add-on resources.
+services:
+  - type: web
+    name: vault-free-staging
+    runtime: docker
+    plan: free
+    repo: https://github.com/AfrazAhmad11/V.A.U.L.T
+    branch: main
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./vault-backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/live
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Demo__Public
+        value: "true"
+      - key: Database__Provider
+        value: Postgres
+      - key: Payments__EnableMockMode
+        value: "false"
+      - key: Jwt__Key
+        sync: false
+      - key: Frontend__Origin
+        sync: false
+      - key: ConnectionStrings__DefaultConnection
+        sync: false

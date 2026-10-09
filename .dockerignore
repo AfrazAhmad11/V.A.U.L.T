@@ -1,0 +1,14 @@
+**
+!vault-backend/
+!vault-backend/**
+vault-backend/bin/
+vault-backend/obj/
+vault-backend/*.db*
+vault-backend/**/*.db*
+vault-backend/**/.env*
+vault-backend/appsettings.*.json
+vault-backend/appsettings.Development.json
+vault-backend/appsettings.*.local.json
+vault-backend/.env*
+vault-backend/**/*.pfx
+vault-backend/**/*.key

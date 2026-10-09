@@ -75,7 +75,8 @@ namespace VaultBackend.Controllers
             var wallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == userId);
             if (wallet == null) return NotFound(new { message = "Wallet not found" });
 
-            var domain = "http://localhost:5173";
+            var domain = VaultBackend.Deployment.StagingSettings.FrontendOrigin(
+                _config["Frontend:Origin"], _environment.IsDevelopment());
 
             if (MockPaymentsEnabled)
             {

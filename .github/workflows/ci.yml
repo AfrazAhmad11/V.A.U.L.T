@@ -8,6 +8,18 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-disposable-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      VAULT_TEST_POSTGRES: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=ci-disposable-only;SSL Mode=Disable"
     defaults:
       run:
         working-directory: vault-backend
@@ -19,6 +31,27 @@ jobs:
       - run: dotnet restore ../vault-backend.Tests/vault-backend.Tests.csproj
       - run: dotnet build --configuration Release --no-restore
       - run: dotnet test ../vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore
+      - run: dotnet tool restore
+        working-directory: .
+      - run: dotnet ef migrations has-pending-model-changes --project vault-backend --context PostgresDbContext
+        working-directory: .
+      - run: dotnet ef migrations has-pending-model-changes --project vault-backend --context AppDbContext
+        working-directory: .
+      - run: docker build -f vault-backend/Dockerfile -t vault-staging:test .
+        working-directory: .
+      - name: Verify container startup without database availability
+        working-directory: .
+        run: |
+          docker run -d --name vault-smoke -p 18081:18081 \
+            -e PORT=18081 -e Demo__Public=true -e Database__Provider=Postgres \
+            -e Frontend__Origin=https://demo.example.invalid \
+            -e Jwt__Key=ci-only-signing-key-never-use-for-a-deployment \
+            -e 'ConnectionStrings__DefaultConnection=Host=127.0.0.1;Port=1;Database=unavailable;Username=unavailable;SSL Mode=VerifyFull' \
+            vault-staging:test
+          trap 'docker logs vault-smoke; docker rm -f vault-smoke' EXIT
+          test "$(docker exec vault-smoke id -u)" != "0"
+          curl --retry 15 --retry-connrefused --retry-delay 2 --fail http://localhost:18081/health/live
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18081/health/ready)" = "503"
 
   frontend:
     runs-on: ubuntu-latest
@@ -29,8 +62,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: vault-frontend/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build
+        env:
+          VITE_BACKEND_URL: https://vault-staging.example.invalid
+          VITE_PUBLIC_DEMO: "true"
