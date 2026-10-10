@@ -38,10 +38,25 @@ are assigned; the application has no separate gameplay-start marker. Organizers 
 stop external gameplay before correcting such a match. Descendant operations also
 require every feeder to remain Completed; a reopened upstream dispute freezes play.
 
-Completed competitive matches may be disputed for organizer correction, but a settled
-tournament cannot be reopened through this API. Resolved disputes reject later writes.
+Completed competitive matches may be disputed for organizer correction before their
+first adjudication, but a settled tournament cannot be reopened through this API.
+Any Resolved or Dismissed dispute permanently prevents participant reopening of that
+match through filing, proposal rejection, or a conflicting report. This check shares
+the writer transaction with dispute creation, so repeated and concurrent attempts
+return 409 without adding audit rows. A future appeal needs a separate explicit
+privileged workflow; these endpoints do not provide one.
 Organizer decisions include authoritative nonnegative, unequal scores consistent with
 the selected participant and required resolution text.
+
+An accepted late dispute can be upheld with the identical authoritative winner and
+scores even when the next match has a pending proposal. Recovery checks downstream
+topology, unique source ownership, and the existing occupant before restoring Completed
+and resolving all open/reviewing dispute records with resolver attribution. It preserves
+the source result's finalization time and all downstream participants, scores, proposals,
+confirmation fields, and settlement state. A missing/mismatched source or occupant
+returns 409. A changed winner or changed scores still uses guarded finalization and
+is rejected once downstream play has progressed. Recovery unfreezes descendants; it
+does not automatically confirm their proposals or pay a prize.
 
 ## Migration and operations
 
@@ -58,6 +73,20 @@ dispute reasons/evidence never enter hub events or public bracket DTOs. Notifica
 are best effort after commit; clients can refetch after transport failure.
 
 Migration: `20261008230525_MatchResultIntegrity` (including designer and model snapshot).
+Follow-up: `20261011000000_ActivateSafeLegacyFinals`, a data-only migration with no
+model changes, handles both direct upgrades and databases already on the first migration.
+It changes only Pending to InProgress for legacy finals with two distinct assigned
+participants in an active, unsettled tournament. Every feeder/ancestor must be Completed,
+its stored winner must belong to its participants and agree with any competitive scores,
+and each occupied slot must agree with its uniquely owned feeder and binary topology.
+Scoreless single-participant byes remain valid. Duplicate, missing, foreign, or incorrectly
+numbered/rounded feeders, multiple brackets, inconsistent scores/provenance, and open or
+reviewing disputes prevent activation. Existing target proposals, scores, confirmation,
+rejection, finalization, winner, or dispute history also prevent automatic activation.
+No participants, scores, winners, confirmations, audit records, or money are invented.
+Ambiguous/corrupt states stay Pending for manual investigation. This migration's Down
+is intentionally a no-op: it cannot distinguish migration activation from later play
+and must never rewind a live match. Stop writers and back up before either migration.
 Apply with `dotnet ef database update --project vault-backend` using normal configured
 JWT environment/user secrets. Do not downgrade after accepting new proposals or
 settlements: Down removes audit/proposal/settlement data and the previous application
@@ -117,12 +146,23 @@ advisories and frontend bundle-size warning are outside this focused change.
 
 ## Final verification
 
-68 test cases added; 108 total passed, 0 failed, 0 skipped. All 40 baseline cases remain.
+Original PR: 68 test cases added; 108 total passed. The review-blocker follow-up adds
+43 cases: 151 total passed, 0 failed, 0 skipped. All original 108 cases, including
+PR #4's registration and bracket integrity protections, remain unchanged and passing.
+The three independent review reproductions are permanent tests. Coverage includes both
+semifinals and either winner, owner/Admin recovery, byte-equivalent downstream proposal
+snapshots, resuming confirmation after recovery, unsafe overturn/score-change rejection,
+invalid provenance, resolved/dismissed audit preservation, concurrent reopening with
+independent SQLite writers, equivalent dispute endpoints, and valid/invalid legacy upgrades.
+Against reviewed commit `55b8dbf` without the fixes, 11 reproduction cases fail as
+expected (all three blockers); the other 23 selected cases pass. The fixes were then
+restored and the complete suite rerun successfully. A separate migration-only run
+passes all 31 cases.
 
 | Command | Result |
 | --- | --- |
 | dotnet build vault-backend/vault-backend.csproj --configuration Release --no-restore | Passed, 0 errors, 1 existing NU1902 warning |
-| dotnet test vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore | Passed: 108 / 108 |
+| dotnet test vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore | Passed: 151 / 151 |
 | npm ci (vault-frontend) | Passed; existing dependency audit reports 18 vulnerabilities (1 low, 4 moderate, 13 high) |
 | npm run build (vault-frontend) | Passed; existing large-chunk warning |
 | git diff --check | Passed |
@@ -130,3 +170,13 @@ advisories and frontend bundle-size warning are outside this focused change.
 Dependency versions and lockfile were not changed. Full diff self-reviewed, including
 migration/snapshot, participant and organizer authorization, rollback/notification
 ordering, bracket provenance and settlement identity. No browser automation was run.
+
+Follow-up self-review: no remaining P0/P1/P2 findings introduced by these fixes.
+Reviewed recovery authorization, distinct participants, source ownership/topology,
+unchanged proposal/audit/settlement state, guarded unsafe changes, all participant
+dispute paths, SQLite writer serialization, migration predicates and SQL null handling,
+fresh/already-upgraded databases, data preservation, and migration reapplication.
+The existing dependency advisories, bundle warning, best-effort notifications, external
+gameplay-start limitation, and unfunded prize configuration remain documented limits.
+PR #4 registration code and its tests are unchanged. Independent re-review is required;
+do not merge or deploy real-money functionality as part of this task.

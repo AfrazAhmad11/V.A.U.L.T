@@ -10,6 +10,124 @@ namespace VaultBackend.Tests;
 
 public class MatchResultMigrationTests
 {
+    // Independent review reproduction P1-3. Exercise both a direct legacy upgrade
+    // and databases on the already-shipped integrity migration.
+    [Theory]
+    [InlineData("valid-fresh", true)]
+    [InlineData("valid-upgraded", true)]
+    [InlineData("missing-player", false)]
+    [InlineData("same-player", false)]
+    [InlineData("unfinished-feeder", false)]
+    [InlineData("missing-winner", false)]
+    [InlineData("wrong-winner", false)]
+    [InlineData("contradictory-score", false)]
+    [InlineData("missing-score", false)]
+    [InlineData("tied-score", false)]
+    [InlineData("valid-bye", true)]
+    [InlineData("wrong-source", false)]
+    [InlineData("missing-source", false)]
+    [InlineData("wrong-round", false)]
+    [InlineData("wrong-number", false)]
+    [InlineData("duplicate-feeder", false)]
+    [InlineData("missing-feeder-link", false)]
+    [InlineData("open-dispute", false)]
+    [InlineData("reviewing-dispute", false)]
+    [InlineData("target-dispute-history", false)]
+    [InlineData("proposal", false)]
+    [InlineData("scores", false)]
+    [InlineData("confirmation", false)]
+    [InlineData("settled", false)]
+    [InlineData("extra-bracket", false)]
+    [InlineData("foreign-feeder", false)]
+    public async Task LegacyFinal_ActivatesOnlyUnambiguousCompletedBracket(string state, bool activates)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261007225451_TournamentRegistrationIntegrity");
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO Users (UserId, Username, Email, PasswordHash, GameTag, City, Rank, Role, Bio, CreatedAt,
+                               CampusChampionCount, IsInstitutionVerified)
+            VALUES (1, 'owner', 'owner@test', '', '', '', 3, 1, '', CURRENT_TIMESTAMP, 0, 0),
+                   (2, 'p2', 'p2@test', '', '', '', 3, 0, '', CURRENT_TIMESTAMP, 0, 0),
+                   (3, 'p3', 'p3@test', '', '', '', 3, 0, '', CURRENT_TIMESTAMP, 0, 0),
+                   (4, 'p4', 'p4@test', '', '', '', 3, 0, '', CURRENT_TIMESTAMP, 0, 0),
+                   (5, 'p5', 'p5@test', '', '', '', 3, 0, '', CURRENT_TIMESTAMP, 0, 0);
+            INSERT INTO Tournaments (TournamentId, Title, GameTitle, GameTag, PrizePool, EntryFee, MaxSlots, FilledSlots,
+                                     City, Status, Rules, AccentColor, CreatedAt, OrganizerId, IsVerifiedCafe, StartsAt)
+            VALUES (1, 'Legacy', '', '', '50', '0', 4, 4, '', 3, '', '', CURRENT_TIMESTAMP, 1, 0, CURRENT_TIMESTAMP);
+            INSERT INTO Brackets (BracketId, TournamentId, TotalRounds, CreatedAt)
+            VALUES (1, 1, 2, CURRENT_TIMESTAMP);
+            INSERT INTO Matches (MatchId, BracketId, Round, MatchNumber, Player1Id, Player2Id, WinnerId, Player1Score, Player2Score, Status, NextMatchId)
+            VALUES (3, 1, 2, 1, 2, 4, NULL, NULL, NULL, 0, NULL),
+                   (1, 1, 1, 1, 2, 3, 2, 3, 1, 2, 3),
+                   (2, 1, 1, 2, 4, 5, 4, 3, 1, 2, 3);
+            """);
+        if (state != "valid-fresh")
+            await migrator.MigrateAsync("20261008230525_MatchResultIntegrity");
+        var sql = state switch
+        {
+            "missing-player" => "UPDATE Matches SET Player2Id = NULL WHERE MatchId = 3",
+            "same-player" => "UPDATE Matches SET Player2Id = 2 WHERE MatchId = 3",
+            "unfinished-feeder" => "UPDATE Matches SET Status = 1 WHERE MatchId = 2",
+            "missing-winner" => "UPDATE Matches SET WinnerId = NULL WHERE MatchId = 2",
+            "wrong-winner" => "UPDATE Matches SET WinnerId = 3 WHERE MatchId = 2",
+            "contradictory-score" => "UPDATE Matches SET Player1Score = 0 WHERE MatchId = 2",
+            "missing-score" => "UPDATE Matches SET Player2Score = NULL WHERE MatchId = 2",
+            "tied-score" => "UPDATE Matches SET Player2Score = 3 WHERE MatchId = 2",
+            "valid-bye" => "UPDATE Matches SET Player2Id = NULL, Player1Score = NULL, Player2Score = NULL WHERE MatchId = 2",
+            "wrong-source" => "UPDATE Matches SET Player2SourceMatchId = 1 WHERE MatchId = 3",
+            "missing-source" => "UPDATE Matches SET Player1SourceMatchId = NULL WHERE MatchId = 3",
+            "wrong-round" => "UPDATE Matches SET Round = 3 WHERE MatchId = 2",
+            "wrong-number" => "UPDATE Matches SET MatchNumber = 4 WHERE MatchId = 2",
+            "duplicate-feeder" => "INSERT INTO Matches (BracketId, Round, MatchNumber, Status, NextMatchId) VALUES (1, 1, 1, 2, 3)",
+            "missing-feeder-link" => "UPDATE Matches SET NextMatchId = NULL WHERE MatchId = 2",
+            "open-dispute" => "INSERT INTO Disputes (MatchId, FiledByUserId, Reason, Status, CreatedAt) VALUES (1, 2, 'Legacy dispute', 0, CURRENT_TIMESTAMP)",
+            "reviewing-dispute" => "INSERT INTO Disputes (MatchId, FiledByUserId, Reason, Status, CreatedAt) VALUES (2, 4, 'Legacy dispute', 1, CURRENT_TIMESTAMP)",
+            "target-dispute-history" => "INSERT INTO Disputes (MatchId, FiledByUserId, Reason, Status, CreatedAt) VALUES (3, 2, 'Adjudicated', 2, CURRENT_TIMESTAMP)",
+            "proposal" => "UPDATE Matches SET ProposalId = '00000000-0000-0000-0000-000000000001' WHERE MatchId = 3",
+            "scores" => "UPDATE Matches SET Player1Score = 3 WHERE MatchId = 3",
+            "confirmation" => "UPDATE Matches SET ConfirmedByUserId = 4 WHERE MatchId = 3",
+            "settled" => "INSERT INTO TournamentSettlements (TournamentId, SettledAt, IsLegacy) VALUES (1, CURRENT_TIMESTAMP, 1)",
+            "extra-bracket" => "INSERT INTO Brackets (BracketId, TournamentId, TotalRounds, CreatedAt) VALUES (2, 1, 1, CURRENT_TIMESTAMP)",
+            "foreign-feeder" => """
+                INSERT INTO Tournaments (TournamentId, Title, GameTitle, GameTag, PrizePool, EntryFee, MaxSlots, FilledSlots,
+                                         City, Status, Rules, AccentColor, CreatedAt, OrganizerId, IsVerifiedCafe, StartsAt)
+                SELECT 2, 'Foreign', GameTitle, GameTag, PrizePool, EntryFee, MaxSlots, FilledSlots,
+                       City, Status, Rules, AccentColor, CreatedAt, OrganizerId, IsVerifiedCafe, StartsAt
+                FROM Tournaments WHERE TournamentId = 1;
+                INSERT INTO Brackets (BracketId, TournamentId, TotalRounds, CreatedAt) VALUES (2, 2, 1, CURRENT_TIMESTAMP);
+                INSERT INTO Matches (BracketId, Round, MatchNumber, Status, NextMatchId) VALUES (2, 1, 1, 2, 3);
+                """,
+            _ => "SELECT 1"
+        };
+        await db.Database.ExecuteSqlRawAsync(sql);
+        await db.Database.MigrateAsync();
+        var matches = await db.Matches.AsNoTracking().OrderBy(m => m.MatchId).ToListAsync();
+        var target = matches.Single(m => m.MatchId == 3);
+        Assert.Equal(activates ? MatchStatus.InProgress : MatchStatus.Pending, target.Status);
+        Assert.Null(target.WinnerId);
+        Assert.Null(target.FinalizedAt);
+        Assert.Null(target.ProposedPlayer1Score);
+        Assert.Null(target.ProposedPlayer2Score);
+        Assert.Null(target.ConfirmedAt);
+        Assert.Equal(state == "confirmation" ? 4 : (int?)null, target.ConfirmedByUserId);
+        Assert.Equal(state == "scores" ? 3 : (int?)null, target.Player1Score);
+        Assert.Null(target.Player2Score);
+        Assert.Equal(3, matches.Single(m => m.MatchId == 1).Player1Score);
+        Assert.Equal(1, matches.Single(m => m.MatchId == 1).Player2Score);
+        Assert.Empty(await db.Transactions.ToListAsync());
+        Assert.Equal(state == "settled" ? 1 : 0, await db.TournamentSettlements.CountAsync());
+        Assert.All(await db.Users.ToListAsync(), user => Assert.Equal(0, user.CampusChampionCount));
+        Assert.False(db.Database.HasPendingModelChanges());
+        // Running migrations again must not change any persisted match data.
+        var snapshot = System.Text.Json.JsonSerializer.Serialize(matches);
+        await db.Database.MigrateAsync();
+        Assert.Equal(snapshot, System.Text.Json.JsonSerializer.Serialize(
+            await db.Matches.AsNoTracking().OrderBy(m => m.MatchId).ToListAsync()));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

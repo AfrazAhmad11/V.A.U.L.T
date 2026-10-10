@@ -17,6 +17,157 @@ namespace VaultBackend.Tests;
 
 public class MatchResultTests
 {
+    // Independent review reproduction P1-1: a completed semifinal is challenged
+    // after the final already has a proposal. Upholding must recover without replay.
+    [Theory]
+    [InlineData(1, true, false)]
+    [InlineData(1, false, false)]
+    [InlineData(2, true, false)]
+    [InlineData(2, false, false)]
+    [InlineData(1, true, true)]
+    [InlineData(2, false, true)]
+    public async Task LateDispute_UnchangedResult_PreservesDownstreamProposal(int semi, bool firstWins, bool admin)
+    {
+        await using var store = await Store.Create();
+        var score1 = firstWins ? 3 : 1;
+        var score2 = firstWins ? 1 : 3;
+        var reporter = semi == 1 ? 2 : 4;
+        var opponent = reporter + 1;
+        var report = await store.Report(reporter, score1, score2, semi);
+        await store.Confirm(opponent, report.ProposalId!.Value, semi);
+        var other = semi == 1 ? 2 : 1;
+        var otherReporter = other == 1 ? 2 : 4;
+        var otherReport = await store.Report(otherReporter, 3, 1, other);
+        await store.Confirm(otherReporter + 1, otherReport.ProposalId!.Value, other);
+        var final = await store.Match(3);
+        await store.Report(final.Player1Id!.Value, 5, 2, 3);
+        var before = System.Text.Json.JsonSerializer.Serialize(await store.Match(3));
+        var authoritative = await store.Match(semi);
+        await using var db = store.Open();
+        var dispute = await store.Service(db).FileDispute(opponent,
+            new() { MatchId = semi, Reason = "Late evidence review" });
+        var pendingFinal = await store.Match(3);
+        await Error(409, () => store.Confirm(final.Player2Id!.Value, pendingFinal.ProposalId!.Value, 3));
+        var dto = new ResolveDisputeDto { WinnerId = authoritative.WinnerId,
+            Player1Score = score1, Player2Score = score2, Resolution = "Original result upheld" };
+        await Error(403, () => store.Resolve(dispute.DisputeId!.Value, 6, true, false, dto));
+        await store.Resolve(dispute.DisputeId!.Value, admin ? 6 : 1, !admin, admin, dto);
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(await store.Match(3)));
+        Assert.Equal(authoritative.FinalizedAt, (await store.Match(semi)).FinalizedAt);
+        Assert.Equal(MatchStatus.Completed, (await store.Match(semi)).Status);
+        db.ChangeTracker.Clear();
+        var audit = await db.Disputes.SingleAsync();
+        Assert.Equal(DisputeStatus.Resolved, audit.Status);
+        Assert.Equal(admin ? 6 : 1, audit.ResolvedByUserId);
+        Assert.NotNull(audit.ResolvedAt);
+        Assert.Empty(await db.TournamentSettlements.ToListAsync());
+        Assert.Empty(await db.Transactions.ToListAsync());
+        Assert.All(await db.Wallets.ToListAsync(), wallet => Assert.Equal(100, wallet.Balance));
+        Assert.All(await db.Users.ToListAsync(), user => Assert.Equal(0, user.CampusChampionCount));
+        // Recovery unfreezes the original final proposal and it can settle once.
+        var proposal = await store.Match(3);
+        await store.Confirm(final.Player2Id!.Value, proposal.ProposalId!.Value, 3);
+        db.ChangeTracker.Clear();
+        Assert.Single(await db.TournamentSettlements.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(1, "overturn")]
+    [InlineData(2, "overturn")]
+    [InlineData(1, "score-change")]
+    [InlineData(1, "missing-source")]
+    [InlineData(2, "missing-source")]
+    [InlineData(1, "wrong-occupant")]
+    [InlineData(2, "wrong-source")]
+    public async Task LateDispute_UnsafeOrUnprovenRecovery_IsAtomic(int semi, string problem)
+    {
+        await using var store = await Store.Create();
+        var first = await store.Report();
+        await store.Confirm(3, first.ProposalId!.Value);
+        await store.CompleteOtherSemi();
+        await store.Report(2, 5, 2, 3);
+        await using var db = store.Open();
+        var dispute = await store.Service(db).FileDispute(semi == 1 ? 3 : 5,
+            new() { MatchId = semi, Reason = "Late evidence review" });
+        var final = await db.Matches.SingleAsync(m => m.MatchId == 3);
+        if (problem == "missing-source")
+        {
+            if (semi == 1) final.Player1SourceMatchId = null;
+            else final.Player2SourceMatchId = null;
+        }
+        if (problem == "wrong-source") final.Player2SourceMatchId = 1;
+        if (problem == "wrong-occupant") final.Player1Id = 6;
+        await db.SaveChangesAsync();
+        var before = System.Text.Json.JsonSerializer.Serialize(await store.Match(3));
+        var overturn = problem == "overturn";
+        await Error(409, () => store.Resolve(dispute.DisputeId!.Value, 1, true, false,
+            new() { WinnerId = semi == 1 ? (overturn ? 3 : 2) : (overturn ? 5 : 4),
+                Player1Score = overturn ? 1 : (problem == "score-change" ? 4 : 3),
+                Player2Score = overturn ? 3 : 1, Resolution = "Reviewed evidence" }));
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(await store.Match(3)));
+        Assert.Equal(MatchStatus.Disputed, (await store.Match(semi)).Status);
+        db.ChangeTracker.Clear();
+        Assert.Equal(DisputeStatus.Open, (await db.Disputes.SingleAsync()).Status);
+        Assert.Empty(await db.TournamentSettlements.ToListAsync());
+    }
+
+    // Independent review reproduction P1-2, including distinct SQLite writers.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdjudicatedResult_CannotBeReopenedRepeatedlyOrConcurrently(bool dismissed)
+    {
+        await using var store = await Store.Create(fileBacked: true);
+        var dispute = await store.Dispute();
+        await store.Resolve(dispute, 1, true, false);
+        await using var db = store.Open();
+        if (dismissed)
+        {
+            (await db.Disputes.SingleAsync()).Status = DisputeStatus.Dismissed;
+            await db.SaveChangesAsync();
+        }
+        var before = System.Text.Json.JsonSerializer.Serialize(await store.Match());
+        var auditBefore = System.Text.Json.JsonSerializer.Serialize(await db.Disputes.AsNoTracking().SingleAsync());
+        await Error(409, () => store.FileDispute(2));
+        await Error(409, () => store.FileDispute(3));
+        using var gate = new Barrier(3);
+        Task<int> Run(int actor) => Task.Run(async () =>
+        {
+            gate.SignalAndWait(TimeSpan.FromSeconds(20));
+            try { await store.FileDispute(actor); return 201; }
+            catch (MatchResultException error) { return error.StatusCode; }
+        });
+        var first = Run(2); var second = Run(3);
+        gate.SignalAndWait(TimeSpan.FromSeconds(20));
+        Assert.Equal(new[] { 409, 409 }, await Task.WhenAll(first, second));
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(await store.Match()));
+        Assert.Equal(auditBefore, System.Text.Json.JsonSerializer.Serialize(await db.Disputes.AsNoTracking().SingleAsync()));
+        Assert.Single(await db.Disputes.ToListAsync());
+        Assert.Empty(await db.TournamentSettlements.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdjudicationGuard_AlsoProtectsRejectionAndConflictingReport(bool conflictingReport)
+    {
+        await using var store = await Store.Create();
+        var dispute = await store.Dispute();
+        await store.Resolve(dispute, 1, true, false);
+        // Legacy/inconsistent lifecycle state must not bypass the shared guard.
+        await using var db = store.Open();
+        (await db.Matches.SingleAsync(m => m.MatchId == 1)).Status = MatchStatus.AwaitingConfirmation;
+        await db.SaveChangesAsync();
+        var before = await store.Match();
+        if (conflictingReport) await Error(409, () => store.Report(3, 1, 3));
+        else await Error(409, () => store.Reject(3, before.ProposalId!.Value));
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(before),
+            System.Text.Json.JsonSerializer.Serialize(await store.Match()));
+        db.ChangeTracker.Clear();
+        Assert.Single(await db.Disputes.ToListAsync());
+        Assert.Equal(DisputeStatus.Resolved, (await db.Disputes.SingleAsync()).Status);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]

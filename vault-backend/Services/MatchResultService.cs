@@ -37,7 +37,7 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
                     throw Conflict("A pending proposal cannot be rewritten.");
                 }
                 if (same) throw Conflict("Use Confirm Result to accept this proposal.");
-                var dispute = OpenDispute(match, userId, "Opponent submitted conflicting scores.");
+                var dispute = await OpenDispute(match, userId, "Opponent submitted conflicting scores.");
                 dispute.ConflictingPlayer1Score = dto.Player1Score;
                 dispute.ConflictingPlayer2Score = dto.Player2Score;
                 return (true, dispute);
@@ -81,7 +81,7 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
             if (match.Status != MatchStatus.AwaitingConfirmation)
                 throw Conflict("This match is not awaiting confirmation.");
             await Playable(match);
-            var dispute = OpenDispute(match, userId, dto.Reason, dto.EvidenceUrl);
+            var dispute = await OpenDispute(match, userId, dto.Reason, dto.EvidenceUrl);
             return (true, dispute);
         });
 
@@ -103,7 +103,7 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
             if (match.Status == MatchStatus.AwaitingConfirmation && match.ReportedByUserId == userId)
                 throw Conflict("Only the opponent can reject a pending proposal.");
             await Playable(match);
-            var dispute = OpenDispute(match, userId, dto.Reason, dto.EvidenceUrl);
+            var dispute = await OpenDispute(match, userId, dto.Reason, dto.EvidenceUrl);
             return (true, dispute);
         });
 
@@ -133,7 +133,21 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
             if (match.Status != MatchStatus.Disputed)
                 throw Conflict("Match is not disputed.");
             await Playable(match);
-            await Finalize(match, dto.Player1Score.Value, dto.Player2Score.Value);
+            // A late challenge retains the previous authoritative result. Upholding
+            // it must verify its owned downstream slot, but must not replay advancement
+            // or touch an already pending downstream proposal (or settlement).
+            var unchanged = match.WinnerId == dto.WinnerId &&
+                match.Player1Score == dto.Player1Score && match.Player2Score == dto.Player2Score;
+            if (unchanged && match.Round < match.Bracket.TotalRounds)
+            {
+                if (match.Player1Id == null || match.Player2Id == null || match.Player1Id == match.Player2Id ||
+                    await db.TournamentSettlements.AnyAsync(s => s.TournamentId == match.Bracket.TournamentId))
+                    throw Conflict("An invalid or settled result cannot be recovered.");
+                await Advance(match, dto.WinnerId.Value, preserveExisting: true);
+                match.Status = MatchStatus.Completed;
+            }
+            else
+                await Finalize(match, dto.Player1Score.Value, dto.Player2Score.Value);
             // Resolve all legacy open disputes for this same result atomically.
             var open = await db.Disputes.Where(d => d.MatchId == match.MatchId &&
                 (d.Status == DisputeStatus.Open || d.Status == DisputeStatus.Reviewing)).ToListAsync();
@@ -263,8 +277,13 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
         }
     }
 
-    private Dispute OpenDispute(Match match, int userId, string reason, string? evidenceUrl = null)
+    private async Task<Dispute> OpenDispute(Match match, int userId, string reason, string? evidenceUrl = null)
     {
+        // Keep adjudication durable across all participant dispute entry points.
+        // This runs under the writer lock, including concurrent reopening attempts.
+        if (await db.Disputes.AnyAsync(d => d.MatchId == match.MatchId &&
+            (d.Status == DisputeStatus.Resolved || d.Status == DisputeStatus.Dismissed)))
+            throw Conflict("This result has been adjudicated. Participant appeals are not supported.");
         var dispute = new Dispute { MatchId = match.MatchId, FiledByUserId = userId,
             Reason = reason.Trim(), EvidenceUrl = string.IsNullOrWhiteSpace(evidenceUrl) ? null : evidenceUrl.Trim() };
         db.Disputes.Add(dispute);
@@ -304,7 +323,7 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
         match.FinalizedAt = DateTime.UtcNow;
     }
 
-    private async Task Advance(Match match, int winnerId)
+    private async Task Advance(Match match, int winnerId, bool preserveExisting = false)
     {
         if (match.NextMatchId == null) throw Conflict("Non-final match has no downstream match.");
         var next = await db.Matches.SingleOrDefaultAsync(m => m.MatchId == match.NextMatchId)
@@ -322,6 +341,12 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
         if (source != match.MatchId || (current != null && current != match.WinnerId && current != winnerId))
             throw Conflict("Downstream slot does not belong to this result.");
         if (other == winnerId) throw Conflict("Winner cannot occupy both downstream slots.");
+        if (preserveExisting)
+        {
+            if (current != winnerId)
+                throw Conflict("Downstream slot does not contain the authoritative winner.");
+            return;
+        }
         if (next.Status != MatchStatus.Pending && next.Status != MatchStatus.InProgress ||
             next.ProposalId != null || next.Player1Score != null || next.Player2Score != null ||
             next.WinnerId != null || next.FinalizedAt != null ||
