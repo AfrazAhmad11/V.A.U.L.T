@@ -7,6 +7,19 @@ ALTER TABLE vault."Wallets"
   ADD CONSTRAINT demo_zero_wallet CHECK ("Balance" = 0 AND "VaultPoints" = 0);
 ALTER TABLE vault."Transactions"
   ADD CONSTRAINT demo_no_transactions CHECK (false);
+ALTER TABLE vault."TournamentSettlements"
+  ADD CONSTRAINT demo_zero_settlement CHECK (("Amount" IS NULL OR "Amount" = 0) AND "TransactionId" IS NULL);
+
+-- INSERT permission on Users must never let the runtime identity mint privileges.
+CREATE FUNCTION vault.demo_signup_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW."Role" <> 0 OR NEW."IsInstitutionVerified" OR NEW."CampusChampionCount" <> 0 THEN
+    RAISE EXCEPTION 'demo signup privilege denied' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER demo_signup_guard BEFORE INSERT ON vault."Users"
+  FOR EACH ROW EXECUTE FUNCTION vault.demo_signup_guard();
 
 REVOKE ALL ON SCHEMA vault FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA vault FROM PUBLIC;

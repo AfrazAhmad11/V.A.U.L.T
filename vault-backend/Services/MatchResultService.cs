@@ -165,9 +165,11 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
     private async Task<MatchResultOutcome> Mutate(int matchId,
         Func<Match, Task<(bool Changed, Dispute? Dispute)>> operation)
     {
-        // Microsoft.Data.Sqlite uses a non-deferred writer transaction. Competing
-        // confirmations acquire the writer lock BEFORE reading proposal/settlement state.
-        await using var transaction = await db.Database.BeginTransactionAsync();
+        // Discover only the immutable owner before locking; reload all mutable state after.
+        var tournamentId = await db.Matches.AsNoTracking().Where(m => m.MatchId == matchId)
+            .Select(m => (int?)m.Bracket.TournamentId).SingleOrDefaultAsync()
+            ?? throw new MatchResultException(404, "Match not found.");
+        await using var transaction = await db.BeginTournamentTransactionAsync(tournamentId);
         Match match;
         (bool Changed, Dispute? Dispute) result;
         try
@@ -403,6 +405,7 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
             MatchId = match.MatchId, WinnerId = winnerId, Amount = tournament.PrizePool, SettledAt = DateTime.UtcNow };
         if (tournament.PrizePool > 0)
         {
+            await db.LockWalletAsync(winnerId);
             var wallet = await db.Wallets.SingleOrDefaultAsync(w => w.UserId == winnerId)
                 ?? throw Conflict("Winner wallet is missing; settlement cannot complete.");
             wallet.Balance += tournament.PrizePool;
@@ -412,6 +415,7 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
         }
         if (!string.IsNullOrEmpty(tournament.TargetInstitution))
         {
+            await db.LockUserAsync(winnerId);
             var winner = await db.Users.SingleAsync(u => u.UserId == winnerId);
             winner.CampusChampionCount++;
         }

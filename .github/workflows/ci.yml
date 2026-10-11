@@ -25,12 +25,30 @@ jobs:
         working-directory: vault-backend
     steps:
       - uses: actions/checkout@v4
+      - name: Enable verified TLS on disposable PostgreSQL
+        working-directory: .
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost \
+            -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+            -keyout "$RUNNER_TEMP/vault-test.key" -out "$RUNNER_TEMP/vault-test.crt"
+          pgid='${{ job.services.postgres.id }}'
+          docker cp "$RUNNER_TEMP/vault-test.key" "$pgid:/tmp/server.key"
+          docker cp "$RUNNER_TEMP/vault-test.crt" "$pgid:/tmp/server.crt"
+          docker exec -u root "$pgid" sh -c 'cp /tmp/server.key /tmp/server.crt /var/lib/postgresql/data/; chown postgres:postgres /var/lib/postgresql/data/server.*; chmod 600 /var/lib/postgresql/data/server.key'
+          docker exec "$pgid" psql -U postgres -c 'ALTER SYSTEM SET ssl = on'
+          docker exec "$pgid" psql -U postgres -c 'SELECT pg_reload_conf()'
+          echo "VAULT_TEST_POSTGRES_TLS=Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=ci-disposable-only;SSL Mode=VerifyFull;Root Certificate=$RUNNER_TEMP/vault-test.crt" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
       - run: dotnet restore ../vault-backend.Tests/vault-backend.Tests.csproj
       - run: dotnet build --configuration Release --no-restore
-      - run: dotnet test ../vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore
+      - run: dotnet test ../vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore --logger 'trx;LogFileName=ci.trx'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-evidence
+          path: vault-backend.Tests/TestResults/*.trx
       - run: dotnet tool restore
         working-directory: .
       - run: dotnet ef migrations has-pending-model-changes --project vault-backend --context PostgresDbContext

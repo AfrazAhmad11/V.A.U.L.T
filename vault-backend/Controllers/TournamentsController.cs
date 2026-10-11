@@ -151,6 +151,7 @@ namespace VaultBackend.Controllers
             // Entry fee debit and ledger entry commit with the registration (not escrow).
             if (tournament.EntryFee > 0)
             {
+                await _db.LockWalletAsync(userId);
                 var wallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == userId);
                 if (wallet == null)
                     return BadRequest(new { message = "Wallet not found. Please contact support." });
@@ -229,16 +230,17 @@ namespace VaultBackend.Controllers
             var tournament = await _db.Tournaments.FindAsync(id);
             if (tournament == null) return NotFound(new { message = "Tournament not found" });
             if (tournament.OrganizerId != userId) return Forbid();
-            if (tournament.Status == TournamentStatus.InProgress)
+            if (tournament.Status is TournamentStatus.InProgress or TournamentStatus.Completed)
                 return BadRequest(new { message = "Cannot delete a tournament in progress" });
 
             // Refund all entry fees as PKR
             if (tournament.EntryFee > 0)
             {
                 var registrations = await _db.TournamentRegistrations
-                    .Where(r => r.TournamentId == id).ToListAsync();
+                    .Where(r => r.TournamentId == id).OrderBy(r => r.UserId).ToListAsync();
                 foreach (var reg in registrations)
                 {
+                    await _db.LockWalletAsync(reg.UserId);
                     var wallet = await _db.Wallets.FirstOrDefaultAsync(w => w.UserId == reg.UserId);
                     if (wallet != null)
                     {

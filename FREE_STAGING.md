@@ -1,6 +1,6 @@
 # Strictly $0 Public Portfolio Staging
 
-Prepared 2026-10-09. Base inspected: main `7ce91b2` (registration integrity PR #4).
+Integrated 2026-10-12 with main `8b250e4ef341ad15dc345d894c9caf6f1ca8dc93` (PR #5).
 This branch prepares a deployment; it does not provision accounts or prove a live site exists.
 
 See [verification results and remaining gates](deployment/VERIFICATION.md).
@@ -27,7 +27,7 @@ paid workspace/account is not an acceptable target for this guide.
   alone would NOT serialize PostgreSQL joins.
 - The small BeginTournamentTransactionAsync helper adds a PostgreSQL tournament row
   lock before reads for join/edit/delete/start. SQLite retains its existing writer
-  transaction. No match-reporting/resolution rules are rewritten.
+  transaction. Match reporting, confirmation and dispute resolution now take the same tournament lock before reading mutable state. Wallet payouts and entry fees lock shared wallets across tournaments; campus counters lock the winner user row.
 - PostgreSQL uses a separate PostgresDbContext and migration history, numeric(18,2),
   timestamptz, and wallet xmin concurrency (covering VP-only changes too). Values
   that would be rounded, or timestamps without a timezone, are rejected before save.
@@ -48,10 +48,7 @@ paid workspace/account is not an acceptable target for this guide.
 
 Outside Development, startup requires Demo:Public=true and PostgreSQL. It refuses
 configured Stripe keys or mock-payment mode. App filters permit public reads,
-login/register, and free registration only. All other controller writes, including
-match reporting, adjudication, refunds, purchases and bracket administration, fail
-closed with 403. This temporarily limits the demo while match integrity is developed
-in a separate task. New write endpoints are denied unless explicitly reviewed.
+login/register and an explicit allowlist of authorized free tournament, bracket, match and dispute operations. Payments, wallet writes, profile writes and every unknown write endpoint remain denied with 403. Organizer/admin roles must be assigned privately by the database owner; signup cannot assign them.
 
 A SaveChanges guard rejects money/ledger effects even if a controller is bypassed.
 Signup creates a zero wallet and cannot grant an organizer/admin role or automatically
@@ -61,11 +58,7 @@ Public frontend routes replace wallet/shop/administration with an unavailable no
 the home screen uses the real tournament list instead of fabricated marketing totals.
 The frontend flag is presentation only, NEVER the enforcement mechanism.
 
-Residual findings: result confirmation, historical dispute safety, prize funding,
-institution verification, and refund accounting remain the other integrity workstream.
-This PR does NOT certify competitive fairness or approve real-value use. Public
-read APIs still expose intentionally public tournament/profile fields. Use fictional
-names and no sensitive data. Do not import old SQLite databases/password hashes.
+The merged integrity implementation requires opponent confirmation, source-owned progression, durable dispute adjudication and one atomic settlement per tournament. Public settlements carry zero amount and cannot create a financial transaction. This remains a noncommercial synthetic demo; no real money or real prizes are approved. Use fictional data and do not import historical passwords or ledgers.
 
 JWT remains in browser localStorage (existing design): XSS would compromise it.
 Do not add third-party scripts. There is no refresh-token/revocation system here.
@@ -240,7 +233,7 @@ The generated SQL contains schema, not credentials; inspect it before use. Apply
 demo guard and runtime role scripts next. Use one migration operator; migrations are
 not part of every cold start. The app role cannot create/alter tables.
 
-Future model changes from the integrity task must generate **both** provider migrations:
+Future domain model changes must generate **both** provider migrations:
 
 ```powershell
 dotnet ef migrations add CHANGE_NAME --project vault-backend --context AppDbContext --output-dir Migrations

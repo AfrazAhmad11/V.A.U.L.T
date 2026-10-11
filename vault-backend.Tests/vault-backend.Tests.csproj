@@ -27,6 +27,8 @@
     <ProjectReference Include="../vault-backend/vault-backend.csproj" />
     <None Include="../deployment/demo-database-guard.sql" Link="deployment/demo-database-guard.sql"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../deployment/runtime-role.sql" Link="deployment/runtime-role.sql"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

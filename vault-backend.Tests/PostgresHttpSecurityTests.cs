@@ -1,0 +1,139 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
+using Npgsql;
+using VaultBackend.Models;
+using Xunit;
+
+namespace VaultBackend.Tests;
+
+[Collection("PostgresContracts")]
+public sealed class PostgresHttpSecurityTests
+{
+    private const string Key = "http-test-only-signing-key-0123456789abcdef";
+    [Fact]
+    public async Task RestrictedRole_TlsHttp_SignupRollback_NoPrivilegeOrMoneyInjection_FreeLifecycle()
+    {
+        await using var store = await PostgresTestDatabase.Create();
+        var role = "vault_http_" + Guid.NewGuid().ToString("N");
+        var password = Guid.NewGuid().ToString("N");
+        await using var owner = store.Open();
+        owner.Users.Add(new User { Username = "owner", Email = "owner@example.invalid", Role = UserRole.Organizer,
+            Wallet = new Wallet() });
+        await owner.SaveChangesAsync();
+        var organizer = (await owner.Users.SingleAsync()).UserId;
+        var deployment = Path.Combine(AppContext.BaseDirectory, "deployment");
+        await owner.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(deployment, "demo-database-guard.sql")));
+        var database = new NpgsqlConnectionStringBuilder(store.ConnectionString).Database!;
+        var grants = (await File.ReadAllTextAsync(Path.Combine(deployment, "runtime-role.sql")))
+            .Replace("vault_demo", role).Replace("DATABASE postgres", $"DATABASE \"{database}\"");
+        await owner.Database.ExecuteSqlRawAsync(grants);
+        await owner.Database.ExecuteSqlRawAsync($"ALTER ROLE \"{role}\" PASSWORD '{password}'");
+        var tls = Environment.GetEnvironmentVariable("VAULT_TEST_POSTGRES_TLS")
+            ?? throw new InvalidOperationException("Set VAULT_TEST_POSTGRES_TLS to the local test server with SSL Mode=VerifyFull and its trusted root certificate.");
+        var cs = new NpgsqlConnectionStringBuilder(tls) { Database = database, Username = role, Password = password, Pooling = false };
+        try
+        {
+            using var factory = new DemoFactory(cs.ConnectionString);
+            using var client = factory.CreateClient();
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
+            // Real HTTP signup using the restricted login, not a controller-only test.
+            await owner.Database.ExecuteSqlRawAsync(PostgresTestDatabase.FailureTrigger("Wallets", "INSERT"));
+            var payload = new { Username = "attacker", Email = "attacker@example.invalid", Password = "test-password",
+                GameTag = "FPS", City = "Demo", Rank = "Gold", Role = "Admin", IsInstitutionVerified = true,
+                CampusChampionCount = 99, Balance = 500, Wallet = new { Balance = 500, VaultPoints = 500 } };
+            Assert.Equal(HttpStatusCode.InternalServerError, (await client.PostAsJsonAsync("/api/auth/register", payload)).StatusCode);
+            Assert.False(await owner.Users.AnyAsync(u => u.Username == "attacker"));
+            Assert.Equal(1, await owner.Wallets.CountAsync());
+            await owner.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_write ON vault.\"Wallets\"; DROP FUNCTION vault.fail_write()");
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/auth/register", payload)).StatusCode);
+            owner.ChangeTracker.Clear();
+            var player = await owner.Users.SingleAsync(u => u.Username == "attacker");
+            Assert.Equal(UserRole.Player, player.Role); Assert.False(player.IsInstitutionVerified);
+            Assert.Equal(0, player.CampusChampionCount);
+            var wallet = await owner.Wallets.SingleAsync(w => w.UserId == player.UserId);
+            Assert.Equal(0, wallet.Balance); Assert.Equal(0, wallet.VaultPoints);
+            var login = await client.PostAsJsonAsync("/api/auth/login", new { payload.Email, payload.Password });
+            var loginJson = await login.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("Player", loginJson.GetProperty("role").GetString());
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", loginJson.GetProperty("token").GetString());
+            var free = new { Title = "Free demo", GameTitle = "Valorant", GameTag = "FPS", City = "Demo", MaxSlots = 2, EntryFee = 0, PrizePool = 0 };
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/tournaments", free)).StatusCode);
+            foreach (var path in new[] { "create-checkout-session", "verify-session", "convert", "purchase" })
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/wallet/" + path,
+                    new { Amount = 100, SessionId = "mock_session_attack", AmountPkr = 100, ProductId = 1 })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/users/profile",
+                new { Username = "attacker", GameTag = "FPS", City = "Demo", Rank = "Gold", Role = "Admin" })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(organizer, "Organizer"));
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/tournaments",
+                new { free.Title, free.GameTitle, free.GameTag, free.City, free.MaxSlots, EntryFee = 1, PrizePool = 1 })).StatusCode);
+            var created = await client.PostAsJsonAsync("/api/tournaments", free);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var tournament = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("tournamentId").GetInt32();
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/tournaments/{tournament}/join", new { })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(player.UserId, "Player"));
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/tournaments/{tournament}/join", new { })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(organizer, "Organizer"));
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/brackets/generate/{tournament}", new { })).StatusCode);
+            var match = await owner.Matches.AsNoTracking().SingleAsync(m => m.Bracket.TournamentId == tournament);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(match.Player1Id!.Value, "Player"));
+            var proposal = await client.PostAsJsonAsync($"/api/matches/{match.MatchId}/report", new { Player1Score = 3, Player2Score = 1, Amount = 1000 });
+            Assert.Equal(HttpStatusCode.OK, proposal.StatusCode);
+            var proposalId = (await proposal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("proposalId").GetGuid();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(match.Player2Id!.Value, "Player"));
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/matches/{match.MatchId}/confirm", new { ProposalId = proposalId })).StatusCode);
+            Assert.Equal(0, (await owner.TournamentSettlements.SingleAsync()).Amount);
+            Assert.Empty(await owner.Transactions.ToListAsync());
+            Assert.All(await owner.Wallets.ToListAsync(), w => { Assert.Equal(0, w.Balance); Assert.Equal(0, w.VaultPoints); });
+            // Bypass HTTP and the SaveChanges interceptor with the same restricted DB role.
+            await using var runtime = new NpgsqlConnection(cs.ConnectionString);
+            await runtime.OpenAsync();
+            foreach (var sql in new[] {
+                "UPDATE vault.\"Users\" SET \"Role\"=2",
+                "UPDATE vault.\"Wallets\" SET \"Balance\"=1",
+                "UPDATE vault.\"Wallets\" SET \"VaultPoints\"=1",
+                "UPDATE vault.\"Tournaments\" SET \"PrizePool\"=1",
+                "UPDATE vault.\"Tournaments\" SET \"EntryFee\"=1",
+                "UPDATE vault.\"TournamentSettlements\" SET \"Amount\"=1",
+                "CREATE TABLE vault.attack (id int)",
+                "INSERT INTO vault.\"Users\" (\"Username\",\"Email\",\"PasswordHash\",\"GameTag\",\"City\",\"Rank\",\"Role\",\"Bio\",\"CreatedAt\",\"IsInstitutionVerified\",\"CampusChampionCount\") VALUES ('evil','evil@example.invalid','','','',3,2,'',now(),false,0)" })
+            {
+                await using var command = new NpgsqlCommand(sql, runtime);
+                var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+                Assert.Contains(error.SqlState, new[] { PostgresErrorCodes.InsufficientPrivilege, PostgresErrorCodes.CheckViolation });
+            }
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await owner.Database.ExecuteSqlRawAsync($"DROP OWNED BY \"{role}\"; DROP ROLE \"{role}\"");
+        }
+    }
+
+    private static string Token(int id, string role) => new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+        issuer: "VaultBackend", audience: "VaultFrontend", expires: DateTime.UtcNow.AddMinutes(10),
+        claims: new[] { new Claim(ClaimTypes.NameIdentifier, id.ToString()), new Claim(ClaimTypes.Role, role) },
+        signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256)));
+    private sealed class DemoFactory(string connection) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Production");
+        protected override IHost CreateHost(IHostBuilder builder)
+        {
+            builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?> {
+                ["Jwt:Key"] = Key, ["Demo:Public"] = "true", ["Database:Provider"] = "Postgres",
+                ["Frontend:Origin"] = "https://vault.example", ["Payments:EnableMockMode"] = "false",
+                ["Stripe:SecretKey"] = "", ["ConnectionStrings:DefaultConnection"] = connection }));
+            return base.CreateHost(builder);
+        }
+    }
+}

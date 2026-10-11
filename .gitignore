@@ -11,6 +11,7 @@ build/
 # .NET build output
 **/bin/
 **/obj/
+**/TestResults/
 
 # Local databases and transient SQLite files
 **/vault.db

@@ -55,6 +55,12 @@ namespace VaultBackend.Migrations.Postgres
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("DisputeId"));
 
+                    b.Property<int?>("ConflictingPlayer1Score")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ConflictingPlayer2Score")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -77,6 +83,9 @@ namespace VaultBackend.Migrations.Postgres
                     b.Property<DateTime?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("ResolvedByUserId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -85,6 +94,8 @@ namespace VaultBackend.Migrations.Postgres
                     b.HasIndex("FiledByUserId");
 
                     b.HasIndex("MatchId");
+
+                    b.HasIndex("ResolvedByUserId");
 
                     b.ToTable("Disputes", "vault");
                 });
@@ -100,6 +111,15 @@ namespace VaultBackend.Migrations.Postgres
                     b.Property<int>("BracketId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ConfirmedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FinalizedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("MatchNumber")
                         .HasColumnType("integer");
 
@@ -112,10 +132,34 @@ namespace VaultBackend.Migrations.Postgres
                     b.Property<int?>("Player1Score")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("Player1SourceMatchId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("Player2Id")
                         .HasColumnType("integer");
 
                     b.Property<int?>("Player2Score")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Player2SourceMatchId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ProposedPlayer1Score")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ProposedPlayer2Score")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RejectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("RejectedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ReportedByUserId")
                         .HasColumnType("integer");
 
                     b.Property<int>("Round")
@@ -124,6 +168,9 @@ namespace VaultBackend.Migrations.Postgres
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("WinnerId")
                         .HasColumnType("integer");
 
@@ -131,11 +178,21 @@ namespace VaultBackend.Migrations.Postgres
 
                     b.HasIndex("BracketId");
 
+                    b.HasIndex("ConfirmedByUserId");
+
                     b.HasIndex("NextMatchId");
 
                     b.HasIndex("Player1Id");
 
+                    b.HasIndex("Player1SourceMatchId");
+
                     b.HasIndex("Player2Id");
+
+                    b.HasIndex("Player2SourceMatchId");
+
+                    b.HasIndex("RejectedByUserId");
+
+                    b.HasIndex("ReportedByUserId");
 
                     b.HasIndex("WinnerId");
 
@@ -240,6 +297,41 @@ namespace VaultBackend.Migrations.Postgres
                         .IsUnique();
 
                     b.ToTable("TournamentRegistrations", "vault");
+                });
+
+            modelBuilder.Entity("VaultBackend.Models.TournamentSettlement", b =>
+                {
+                    b.Property<int>("TournamentId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsLegacy")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("MatchId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("SettledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("TransactionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("WinnerId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TournamentId");
+
+                    b.HasIndex("MatchId");
+
+                    b.HasIndex("TransactionId")
+                        .IsUnique();
+
+                    b.HasIndex("WinnerId");
+
+                    b.ToTable("TournamentSettlements", "vault");
                 });
 
             modelBuilder.Entity("VaultBackend.Models.Transaction", b =>
@@ -398,6 +490,11 @@ namespace VaultBackend.Migrations.Postgres
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("VaultBackend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("FiledBy");
 
                     b.Navigation("Match");
@@ -411,6 +508,11 @@ namespace VaultBackend.Migrations.Postgres
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("VaultBackend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("VaultBackend.Models.Match", "NextMatch")
                         .WithMany()
                         .HasForeignKey("NextMatchId")
@@ -421,9 +523,29 @@ namespace VaultBackend.Migrations.Postgres
                         .HasForeignKey("Player1Id")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("VaultBackend.Models.Match", null)
+                        .WithMany()
+                        .HasForeignKey("Player1SourceMatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("VaultBackend.Models.User", "Player2")
                         .WithMany()
                         .HasForeignKey("Player2Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VaultBackend.Models.Match", null)
+                        .WithMany()
+                        .HasForeignKey("Player2SourceMatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VaultBackend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RejectedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VaultBackend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("VaultBackend.Models.User", "Winner")
@@ -470,6 +592,32 @@ namespace VaultBackend.Migrations.Postgres
                     b.Navigation("Tournament");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("VaultBackend.Models.TournamentSettlement", b =>
+                {
+                    b.HasOne("VaultBackend.Models.Match", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VaultBackend.Models.Tournament", null)
+                        .WithMany()
+                        .HasForeignKey("TournamentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaultBackend.Models.Transaction", "Transaction")
+                        .WithMany()
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VaultBackend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("WinnerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Transaction");
                 });
 
             modelBuilder.Entity("VaultBackend.Models.Transaction", b =>
