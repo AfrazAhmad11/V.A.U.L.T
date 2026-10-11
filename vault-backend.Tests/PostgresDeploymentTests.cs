@@ -29,6 +29,7 @@ public class PostgresDeploymentTests
         await using var db = store.Open();
         var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "deployment", "demo-database-guard.sql"));
         await db.Database.ExecuteSqlRawAsync(sql);
+        await db.Database.ExecuteSqlRawAsync(sql); // Upgrading demo guards is repeatable.
         var error = await Assert.ThrowsAsync<PostgresException>(() =>
             db.Database.ExecuteSqlRawAsync("""UPDATE vault."Wallets" SET "Balance" = 1 WHERE "UserId" = 2"""));
         Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);

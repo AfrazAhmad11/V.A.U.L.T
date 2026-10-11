@@ -7,6 +7,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -33,7 +35,7 @@ public sealed class PostgresHttpSecurityTests
         var password = Guid.NewGuid().ToString("N");
         await using var owner = store.Open();
         owner.Users.Add(new User { Username = "owner", Email = "owner@example.invalid", Role = UserRole.Organizer,
-            Wallet = new Wallet() });
+            Institution = "Demo university", Wallet = new Wallet() });
         await owner.SaveChangesAsync();
         var organizer = (await owner.Users.SingleAsync()).UserId;
         var deployment = Path.Combine(AppContext.BaseDirectory, "deployment");
@@ -42,6 +44,7 @@ public sealed class PostgresHttpSecurityTests
         var grants = (await File.ReadAllTextAsync(Path.Combine(deployment, "runtime-role.sql")))
             .Replace("vault_demo", role).Replace("DATABASE postgres", $"DATABASE \"{database}\"");
         await owner.Database.ExecuteSqlRawAsync(grants);
+        await owner.Database.ExecuteSqlRawAsync(grants); // Preserve password and reset grants on reapply.
         await owner.Database.ExecuteSqlRawAsync($"ALTER ROLE \"{role}\" PASSWORD '{password}'");
         var cs = new NpgsqlConnectionStringBuilder(tls) { Database = database, Username = role, Password = password, Pooling = false };
         try
@@ -52,7 +55,7 @@ public sealed class PostgresHttpSecurityTests
             // Real HTTP signup using the restricted login, not a controller-only test.
             await owner.Database.ExecuteSqlRawAsync(PostgresTestDatabase.FailureTrigger("Wallets", "INSERT"));
             var payload = new { Username = "attacker", Email = "attacker@example.invalid", Password = "test-password",
-                GameTag = "FPS", City = "Demo", Rank = "Gold", Role = "Admin", IsInstitutionVerified = true,
+                GameTag = "FPS", City = "Demo", Rank = "Gold", Institution = "Demo university", Role = "Admin", IsInstitutionVerified = true,
                 CampusChampionCount = 99, Balance = 500, Wallet = new { Balance = 500, VaultPoints = 500 } };
             Assert.Equal(HttpStatusCode.InternalServerError, (await client.PostAsJsonAsync("/api/auth/register", payload)).StatusCode);
             Assert.False(await owner.Users.AnyAsync(u => u.Username == "attacker"));
@@ -69,7 +72,7 @@ public sealed class PostgresHttpSecurityTests
             var loginJson = await login.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("Player", loginJson.GetProperty("role").GetString());
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", loginJson.GetProperty("token").GetString());
-            var free = new { Title = "Free demo", GameTitle = "Valorant", GameTag = "FPS", City = "Demo", MaxSlots = 2, EntryFee = 0, PrizePool = 0 };
+            var free = new { Title = "Free demo", GameTitle = "Valorant", GameTag = "FPS", City = "Demo", TargetInstitution = "Demo university", MaxSlots = 2, EntryFee = 0, PrizePool = 0 };
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/tournaments", free)).StatusCode);
             foreach (var path in new[] { "create-checkout-session", "verify-session", "convert", "purchase" })
                 Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/wallet/" + path,
@@ -88,9 +91,21 @@ public sealed class PostgresHttpSecurityTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(organizer, "Organizer"));
             Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/brackets/generate/{tournament}", new { })).StatusCode);
             var match = await owner.Matches.AsNoTracking().SingleAsync(m => m.Bracket.TournamentId == tournament);
+            // Real SignalR negotiate/handshake/group invocation and delivered event.
+            // Long polling runs through TestServer; browser WebSocket checks remain
+            // part of the public deployment checklist, not a mocked transport claim.
+            await using var hub = new HubConnectionBuilder().WithUrl(new Uri(client.BaseAddress!, "/tournamentHub"), options => {
+                options.Transports = HttpTransportType.LongPolling;
+                options.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
+            }).Build();
+            var notified = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            hub.On<int, int?>("MatchUpdated", (id, _) => { notified.TrySetResult(id); });
+            await hub.StartAsync();
+            await hub.InvokeAsync("JoinTournamentGroup", tournament.ToString());
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(match.Player1Id!.Value, "Player"));
             var proposal = await client.PostAsJsonAsync($"/api/matches/{match.MatchId}/report", new { Player1Score = 3, Player2Score = 1, Amount = 1000 });
             Assert.Equal(HttpStatusCode.OK, proposal.StatusCode);
+            Assert.Equal(match.MatchId, await notified.Task.WaitAsync(TimeSpan.FromSeconds(10)));
             var proposalId = (await proposal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("proposalId").GetGuid();
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(match.Player2Id!.Value, "Player"));
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/matches/{match.MatchId}/confirm", new { ProposalId = proposalId })).StatusCode);
@@ -123,6 +138,7 @@ public sealed class PostgresHttpSecurityTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(player.UserId, "Player"));
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/disputes", new { MatchId = disputed.MatchId, Reason = "Repeat appeal is final" })).StatusCode);
             Assert.Equal(2, await owner.TournamentSettlements.CountAsync());
+            Assert.Equal(2, await owner.Users.AsNoTracking().Where(u => u.UserId == organizer).Select(u => u.CampusChampionCount).SingleAsync());
             Assert.Empty(await owner.Transactions.ToListAsync());
             Assert.All(await owner.Wallets.ToListAsync(), w => { Assert.Equal(0, w.Balance); Assert.Equal(0, w.VaultPoints); });
             // Bypass HTTP and the SaveChanges interceptor with the same restricted DB role.

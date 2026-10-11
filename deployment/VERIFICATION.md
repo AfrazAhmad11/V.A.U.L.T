@@ -1,50 +1,129 @@
-# Staging Preparation Verification
+# PR #6 Integration Verification
 
-Local verification date: 2026-10-09. Base: main 7ce91b2.
+Integration date: 2026-10-12 (Asia/Karachi). Main integrated:
+`8b250e4ef341ad15dc345d894c9caf6f1ca8dc93`. Existing deployment branch retained:
+`chore/free-staging-deployment`. Nothing merged or deployed.
 
-## Passed
+## Changes
 
-- Release backend test suite: 63 passed, zero failed, zero skipped.
-- Eleven PostgreSQL integration cases ran against disposable PostgreSQL 16 databases:
-  provider-specific migrations, UTC/decimal round trips, duplicate registrations,
-  concurrent last-slot joins, insufficient funds, rollback, wallet xmin conflicts,
-  join/start serialization, bye/seeding preservation, failed bracket creation,
-  database-level demo money restrictions, invalid precision/timestamps, and reconnect
-  after terminating a database connection. Some cases contain several assertions/scenarios.
-- Twelve hosted configuration/security cases cover demo write restrictions, CORS,
-  unavailable database responses, health endpoints, wallet guards and TLS/pool settings.
-- Existing SQLite registration and bracket tests remain passing.
-- Release backend publish passed; NuGet vulnerability scan found no known vulnerabilities.
-- Both EF contexts reported no pending model changes. The design-time factory handles
-  absent runtime JWT configuration; the initial host warning is expected for local EF commands.
-- Frontend configuration tests: two passed. Production Vite build passed.
-- npm audit found zero known vulnerabilities after compatible dependency updates.
-- Git whitespace validation passed.
+- Tournament, registration, edit, cancellation, bracket and match mutations share a
+  PostgreSQL tournament-row lock acquired before reading mutable state. Scoped
+  tracking is cleared after acquisition so pre-lock reads cannot survive validation.
+- Cross-tournament debits, refunds and payouts lock wallets. Multi-wallet refunds
+  acquire locks by ascending user ID. Wallet xmin rejects unrelated stale writers.
+  Campus champion updates lock the user row, including zero-prize settlements.
+- Signup inserts the user/zero-wallet graph in one EF transaction. An insertion
+  failure cannot strand a user. Signup roles are always Player; demo verification
+  cannot be self-granted. The restricted database identity cannot update roles.
+- Public writes use an explicit free-operation allowlist with existing controller
+  authorization. Wallet/payment/profile/unknown writes remain denied. SaveChanges
+  and PostgreSQL constraints reject nonzero wallets, fees, prizes, settlements and
+  financial ledger entries. Runtime privileges prohibit wallet and ledger mutation.
+- SignalR retries group invocation on a connected transport instead of repeatedly
+  calling start(). Reconnect failures are handled; retries are bounded and cancelled
+  on cleanup. Success rejoins and refreshes.
+- Readiness checks pending migrations and schema access. Startup does not migrate.
 
-The frontend emits a bundle-size warning (approximately 619 KB minified main chunk).
-This is a performance follow-up, not evidence of a failed build.
+## Migrations and Supabase Procedure
 
-## Not Yet Verified
+SQLite migration files are unchanged. PostgreSQL applies these migrations in order:
 
-- Local Docker engine is unavailable. CI builds the multi-stage image and checks
-  non-root execution, a nondefault PORT, live=200 and ready=503 with no database.
-  Require successful CI evidence before approving the image.
-- The reconnect test uses fresh, nonpooled test connections; it does not simulate
-  Supabase pooler failover or prove recovery of every interrupted transaction.
-- No cloud resources were provisioned, paid plans selected, or payment details supplied.
-- No public URL, provider-specific certificate, Supabase restricted-role connection,
-  browser CORS/SignalR interaction, Render cold start or paused-project recovery has
-  been exercised against a live deployment. Follow FREE_STAGING.md's checklist.
-- Frontend tests check configuration, not full browser end-to-end behavior.
+1. `20261008231309_InitialPostgres` (original PR #6 baseline, unchanged).
+2. `20261011220437_PostgresMatchIntegrity` (proposal/reporter/confirmation/rejection
+   audit, dispute attribution, source-owned links, settlement table/key/FKs/indexes).
+   Existing completed tournaments receive legacy markers without invented amounts;
+   unambiguous historical source ownership is backfilled without rewriting results.
+3. `20261011230000_PostgresActivateSafeLegacyFinals` (conservative data repair;
+   unresolved, contradictory, ambiguous or already settled finals remain blocked).
 
-## Review Boundary
+Use the dedicated synthetic Supabase Free project only. As the migration owner,
+from repository root with `VAULT_MIGRATION_CONNECTION` set privately to the exact
+session-pooler owner connection using `SSL Mode=VerifyFull`:
 
-Do not merge until independent review and CI pass. This branch is not approval for
-real money or competitive match reporting. Those public write paths are disabled.
-The separate match-integrity workstream must reconcile model migrations and the small
-shared transaction helper changes before its features are enabled in hosted staging.
-No match result, dispute resolution or payout algorithm was rewritten here.
+```powershell
+dotnet tool restore
+dotnet ef migrations script --idempotent --project vault-backend --context PostgresDbContext --output "$env:TEMP/vault-postgres-review.sql"
+# Review that SQL and verify the intended project, then:
+dotnet ef database update --project vault-backend --context PostgresDbContext
+Remove-Item Env:VAULT_MIGRATION_CONNECTION
+```
 
-Files most likely to overlap with that workstream: Program.cs, AppDbContext.cs,
-TournamentsController.cs, BracketService.cs, BracketPage.jsx and both EF snapshots.
-The PostgreSQL migration is a fresh-provider baseline, not a SQLite data migration.
+In that project's SQL Editor, run `deployment/demo-database-guard.sql`, then
+`deployment/runtime-role.sql`. Both scripts can be reapplied to upgrade an existing
+synthetic PR #6 schema; grants are reset and the existing role password is preserved.
+Set/change the role password privately. Guard validation failures are a stop signal;
+never erase or zero financial history to make the constraints pass. Keep `vault`
+out of exposed Data API schemas. Never use the owner credential at runtime.
+Privately promote a fictional organizer using the owner identity, never signup.
+See `FREE_STAGING.md` for exact Render/Vercel environment variables and plan settings.
+
+## Test Evidence
+
+All 327 inherited backend cases remain included. The integrated suite contains:
+
+| Suite | Cases |
+| --- | ---: |
+| SQLite bracket | 7 |
+| SQLite match/result/feeder contract | 260 |
+| SQLite registration contract | 32 |
+| SQLite migrations | 31 |
+| Staging configuration/security | 10 |
+| PostgreSQL match/result/feeder contract | 260 |
+| PostgreSQL registration contract | 32 |
+| PostgreSQL upgrade/legacy migration matrix | 28 |
+| PostgreSQL deployment/concurrency/provider tests | 11 |
+| PostgreSQL restricted-role HTTP/TLS/SignalR scenario | 1 |
+| **Total** | **672** |
+
+PostgreSQL total: **332**, using real PostgreSQL 16.15, not SQLite or an EF fake.
+Fresh scoped connections participate in races. The PostgreSQL contracts reuse the
+same assertions as SQLite, with PostgreSQL triggers, identifiers and exception codes.
+No PostgreSQL acceptance cases may be skipped in CI. Fixtures create randomly named
+disposable local databases and reset their private schema between cases, cleaning
+up databases after the collection. Never supply hosted project credentials to tests.
+
+Concurrency assertions cover last slots, duplicates, shared-wallet overspending,
+shared-wallet payouts/campus counters across tournaments, joins against capacity
+edits/cancellation/start, concurrent confirmation/rejection/disputes, source-owned
+advancement, invalid/missing/foreign/duplicate feeders, late recovery and adjudication
+finality, one settlement, and injected failures at each settlement write boundary.
+Each asserts persisted membership/counters/balance/ledger/dispute/result state; failures
+must roll back and must not emit a committed notification.
+
+The restricted-role scenario starts the actual Production HTTP application against
+PostgreSQL with `SSL Mode=VerifyFull` and a trusted test certificate. It exercises:
+failed wallet insertion then successful signup retry; ignored role/credit injection;
+login with Player role; rejected player administration and direct wallet/payment/profile
+requests; paid-tournament rejection; authorized free create/edit/cancel/join/start;
+result reporting, confirmation, rejection and organizer adjudication; final appeals;
+zero settlements and zero balances; SQL attempts at roles, wallets, ledger and DDL.
+A real SignalR client negotiates, joins the group and receives MatchUpdated over the
+TestServer long-poll transport. This does not claim public browser WebSocket validation.
+
+Frontend: **7/7** configuration and executable subscription behavior tests; production
+build passes. npm audit reports zero vulnerabilities. Both EF model checks pass.
+CI builds the non-root Docker image and checks PORT=18081, live=200 and outage ready=503.
+The full CI result, head SHA and downloadable `backend-test-evidence/ci.trx` are linked
+in PR #6. A prior complete suite run is
+https://github.com/AfrazAhmad11/V.A.U.L.T/actions/runs/38180870512 .
+Always require a successful CI run for the final PR head, plus independent review.
+
+## Outstanding Findings and Deployment Gates
+
+- P0: no known code finding after the covered tests; independent review remains required.
+- P1 gate: independent Work Chat review and public-host verification remain pending.
+  No Supabase/Render/Vercel resource was provisioned or deployed. Exact provider TLS,
+  public browser WebSockets/CORS, Vercel deep-link refresh, Render cold starts and
+  manually resumed Supabase projects must be checked after a separately authorized
+  deployment. Local/CI PostgreSQL TLS is not proof of a specific Supabase certificate.
+- P2: existing frontend lint debt (11 errors, 3 warnings across existing files); lint
+  is not currently a CI gate. Production bundle is about 620 KB minified (189 KB gzip).
+  Existing localStorage JWT persistence and best-effort notifications remain limitations.
+- Local Docker Desktop cannot start (inference socket runtime error); Docker evidence
+  comes from Linux CI. The local disposable PostgreSQL runtime was used independently.
+
+Strict $0/month, personal noncommercial demo only: Supabase Free, Render Free with no
+payment method, Vercel Hobby, no add-ons/trials/disks/pingers, no financial functionality.
+Free-tier docs rechecked 2026-10-12: https://render.com/docs/free ,
+https://supabase.com/pricing , https://vercel.com/docs/plans/hobby . Accept quota suspension
+instead of purchasing capacity. No uptime or future pricing guarantee is asserted.
