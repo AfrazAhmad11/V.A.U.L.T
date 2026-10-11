@@ -17,7 +17,7 @@ public partial class MatchResultTests
     [InlineData(2)]
     public async Task MissingFeeder_PopulatedFinalCannotCommitResultOrPrize(int feederId)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var semi = await store.Report();
         await store.Confirm(3, semi.ProposalId!.Value);
         await store.CompleteOtherSemi();
@@ -53,7 +53,7 @@ public partial class MatchResultTests
     [MemberData(nameof(FeederCorruptions))]
     public async Task CorruptExpectedFeeders_AllEndpointsConflictWithoutAnyWrites(string corruption, string entry)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var semi = await store.Report();
         await store.Confirm(3, semi.ProposalId!.Value);
         await store.CompleteOtherSemi();
@@ -134,7 +134,7 @@ public partial class MatchResultTests
             "opening-incoming" => "INSERT INTO Matches (BracketId, Round, MatchNumber, Status, NextMatchId) VALUES (1, 0, 1, 2, 1)",
             _ => throw new ArgumentException(corruption)
         };
-        await db.Database.ExecuteSqlRawAsync(sql);
+        await db.Database.ExecuteSqlRawAsync(db.Database.IsNpgsql() ? PostgresTestDatabase.QuoteSql(sql) : sql);
     }
 
     private static async Task<string> DatabaseSnapshot(AppDbContext db)
@@ -147,7 +147,9 @@ public partial class MatchResultTests
             "Wallets", "Transactions", "TournamentSettlements", "Users" })
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT * FROM {table} ORDER BY 1";
+            command.CommandText = db.Database.IsNpgsql()
+                ? $"SELECT * FROM vault.\"{table}\" ORDER BY 1"
+                : $"SELECT * FROM {table} ORDER BY 1";
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
@@ -168,6 +170,7 @@ public partial class MatchResultTests
         int players, int corruptRound, bool corruptBye)
     {
         await using var store = new Store(false);
+        if (UsePostgres) store.postgres = await PostgresTestDatabase.Create();
         await using var db = store.Open();
         await db.Database.MigrateAsync();
         for (var id = 1; id <= players; id++)

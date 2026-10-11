@@ -1,0 +1,8 @@
+-- Optional synthetic catalog only. No user emails/passwords or money are seeded.
+-- Create a demo account through the API first, then bind that account here manually.
+-- Replace the integer below with that account's UserId. Never use real personal data.
+-- INSERT INTO vault."Tournaments"
+-- ("Title","GameTitle","GameTag","PrizePool","EntryFee","MaxSlots","FilledSlots",
+--  "City","Status","Rules","AccentColor","CreatedAt","IsVerifiedCafe","OrganizerId","StartsAt")
+-- VALUES ('Portfolio practice','Valorant','FPS',0,0,8,0,'Demo',0,
+-- 'No money or prizes. Demonstration only.','#6C63FF',now(),false,123,now()+interval '7 days');

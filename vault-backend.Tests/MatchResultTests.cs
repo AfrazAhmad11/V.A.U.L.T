@@ -17,6 +17,38 @@ namespace VaultBackend.Tests;
 
 public partial class MatchResultTests
 {
+    protected virtual bool UsePostgres => false;
+    private Task<Store> CreateStore(bool final = false, bool fileBacked = false) =>
+        Store.Create(final, fileBacked, UsePostgres);
+
+    [Fact]
+    public async Task ConcurrentFinalsAcrossTournaments_PreserveSharedWalletAndCampusCounters()
+    {
+        await using var store = await CreateStore(final: true, fileBacked: true);
+        int otherMatch;
+        await using (var db = store.Open())
+        {
+            var tournament = new Tournament { OrganizerId = 1, MaxSlots = 2, PrizePool = 50,
+                Status = TournamentStatus.InProgress, TargetInstitution = "Test university" };
+            var bracket = new Bracket { Tournament = tournament, TotalRounds = 1 };
+            var match = new Match { Bracket = bracket, Round = 1, MatchNumber = 1,
+                Player1Id = 2, Player2Id = 3, Status = MatchStatus.InProgress };
+            db.Matches.Add(match); await db.SaveChangesAsync(); otherMatch = match.MatchId;
+        }
+        var firstProposal = await store.Report();
+        var otherProposal = await store.Report(match: otherMatch);
+        using var gate = new Barrier(3);
+        Task Run(int match, Guid proposal) => Task.Run(async () => {
+            gate.SignalAndWait(TimeSpan.FromSeconds(20)); await store.Confirm(3, proposal, match);
+        });
+        var first = Run(1, firstProposal.ProposalId!.Value);
+        var second = Run(otherMatch, otherProposal.ProposalId!.Value);
+        gate.SignalAndWait(TimeSpan.FromSeconds(20)); await Task.WhenAll(first, second);
+        await using var read = store.Open();
+        Assert.Equal(200, (await read.Wallets.SingleAsync(w => w.UserId == 2)).Balance);
+        Assert.Equal(2, (await read.Users.SingleAsync(u => u.UserId == 2)).CampusChampionCount);
+        Assert.Equal(2, await read.TournamentSettlements.CountAsync()); Assert.Equal(2, await read.Transactions.CountAsync());
+    }
     // Independent review reproduction P1-1: a completed semifinal is challenged
     // after the final already has a proposal. Upholding must recover without replay.
     [Theory]
@@ -28,7 +60,7 @@ public partial class MatchResultTests
     [InlineData(2, false, true)]
     public async Task LateDispute_UnchangedResult_PreservesDownstreamProposal(int semi, bool firstWins, bool admin)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var score1 = firstWins ? 3 : 1;
         var score2 = firstWins ? 1 : 3;
         var reporter = semi == 1 ? 2 : 4;
@@ -81,7 +113,7 @@ public partial class MatchResultTests
     [InlineData(2, "wrong-source")]
     public async Task LateDispute_UnsafeOrUnprovenRecovery_IsAtomic(int semi, string problem)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var first = await store.Report();
         await store.Confirm(3, first.ProposalId!.Value);
         await store.CompleteOtherSemi();
@@ -117,7 +149,7 @@ public partial class MatchResultTests
     [InlineData(true)]
     public async Task AdjudicatedResult_CannotBeReopenedRepeatedlyOrConcurrently(bool dismissed)
     {
-        await using var store = await Store.Create(fileBacked: true);
+        await using var store = await CreateStore(fileBacked: true);
         var dispute = await store.Dispute();
         await store.Resolve(dispute, 1, true, false);
         await using var db = store.Open();
@@ -151,7 +183,7 @@ public partial class MatchResultTests
     [InlineData(true)]
     public async Task AdjudicationGuard_AlsoProtectsRejectionAndConflictingReport(bool conflictingReport)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var dispute = await store.Dispute();
         await store.Resolve(dispute, 1, true, false);
         // Legacy/inconsistent lifecycle state must not bypass the shared guard.
@@ -173,7 +205,7 @@ public partial class MatchResultTests
     [InlineData(3)]
     public async Task EitherParticipant_ProposesWithoutAdvancementOrPayment(int reporter)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var outcome = await store.Report(reporter);
         Assert.Equal("AwaitingConfirmation", outcome.Status);
         await using var db = store.Open();
@@ -195,7 +227,7 @@ public partial class MatchResultTests
     [InlineData(6, 403)]
     public async Task ReporterAndUnrelatedUser_CannotConfirm(int actor, int status)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await Error(status, () => store.Confirm(actor, report.ProposalId!.Value));
         Assert.Equal(MatchStatus.AwaitingConfirmation, (await store.Match()).Status);
@@ -204,7 +236,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task UnrelatedPlayer_CannotReport()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         await Error(403, () => store.Report(6));
         Assert.Equal(MatchStatus.InProgress, (await store.Match()).Status);
     }
@@ -215,7 +247,7 @@ public partial class MatchResultTests
     [InlineData(2, 2)]
     public async Task InvalidScores_AreRejected(int score1, int score2)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         await Error(400, () => store.Report(2, score1, score2));
         Assert.Null((await store.Match()).ProposalId);
     }
@@ -225,7 +257,7 @@ public partial class MatchResultTests
     [InlineData(1, 3, 3)]
     public async Task OpponentConfirms_FinalizesCorrectWinner_AdvancesExactlyOnce(int score1, int score2, int winner)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report(2, score1, score2);
         var outcome = await store.Confirm(3, report.ProposalId!.Value);
         var repeated = await store.Confirm(3, report.ProposalId.Value);
@@ -246,7 +278,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task IdenticalReportRetry_PreservesProposalAndDoesNotNotifyAgain()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var first = await store.Report();
         var before = await store.Match();
         Assert.Equal(first, await store.Report());
@@ -259,7 +291,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task ConflictingOpponentReport_FreezesMatchAndRecordsConflict()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         var conflict = await store.Report(3, 1, 3);
         Assert.Equal("Disputed", conflict.Status);
@@ -280,7 +312,7 @@ public partial class MatchResultTests
     [InlineData(6, 403)]
     public async Task OnlyOpponent_CanReject(int actor, int status)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await Error(status, () => store.Reject(actor, report.ProposalId!.Value));
     }
@@ -288,7 +320,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task Rejection_IsIdempotent_AndStaleConfirmationIsRejected()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await Error(409, () => store.Confirm(3, Guid.NewGuid()));
         await Error(409, () => store.Reject(3, Guid.NewGuid()));
@@ -305,7 +337,7 @@ public partial class MatchResultTests
     [InlineData(1, false, false, 403)]
     public async Task ForeignOrganizerAndNonOrganizer_CannotResolve(int actor, bool organizer, bool admin, int status)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var disputeId = await store.Dispute();
         await Error(status, () => store.Resolve(disputeId, actor, organizer, admin));
         Assert.Equal(MatchStatus.Disputed, (await store.Match()).Status);
@@ -316,7 +348,7 @@ public partial class MatchResultTests
     [InlineData(6, false, true)]
     public async Task OwnerOrAdmin_ResolvesAndAdvancesExactlyOnce(int actor, bool organizer, bool admin)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var disputeId = await store.Dispute();
         await store.Resolve(disputeId, actor, organizer, admin);
         await Error(409, () => store.Resolve(disputeId, actor, organizer, admin));
@@ -340,7 +372,7 @@ public partial class MatchResultTests
     [InlineData(3, 1, 3, "   ")]
     public async Task InvalidResolutions_AreRejected(int winner, int score1, int score2, string text)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var disputeId = await store.Dispute();
         await Error(400, () => store.Resolve(disputeId, 1, true, false,
             new() { WinnerId = winner, Player1Score = score1, Player2Score = score2, Resolution = text }));
@@ -350,7 +382,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task Resolution_SafelyReplacesItsPreviousImmediateWinner()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await store.Confirm(3, report.ProposalId!.Value);
         var dispute = await store.FileDispute(3);
@@ -366,7 +398,7 @@ public partial class MatchResultTests
     [InlineData("score")]
     public async Task CorrectionAfterDownstreamProgress_IsRejectedAtomically(string progress)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await store.Confirm(3, report.ProposalId!.Value);
         await store.CompleteOtherSemi();
@@ -396,7 +428,7 @@ public partial class MatchResultTests
     [InlineData("wrong-round")]
     public async Task InvalidDownstreamAssignment_IsNeverOverwritten(string problem)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await using (var db = store.Open())
         {
@@ -416,7 +448,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task BothConfirmedSemis_ActivateFinal_AndReopenedFeederFreezesIt()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await store.Confirm(3, report.ProposalId!.Value);
         await store.CompleteOtherSemi();
@@ -429,7 +461,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task NormalFinal_PaysExactlyOnce_AndCannotBeReopenedOrRewritten()
     {
-        await using var store = await Store.Create(final: true);
+        await using var store = await CreateStore(final: true);
         var report = await store.Report();
         await store.Confirm(3, report.ProposalId!.Value);
         await store.Confirm(3, report.ProposalId.Value);
@@ -453,7 +485,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task DisputedFinal_CannotPayUntilResolution_AndResolutionCannotRepay()
     {
-        await using var store = await Store.Create(final: true);
+        await using var store = await CreateStore(final: true);
         var report = await store.Report();
         var disputed = await store.Report(3, 1, 3);
         await Error(409, () => store.Confirm(3, report.ProposalId!.Value));
@@ -480,11 +512,13 @@ public partial class MatchResultTests
     [InlineData("Users")]
     public async Task InjectedFinalWriteFailure_RollsBackAllDomainState_AndEmitsNothing(string table)
     {
-        await using var store = await Store.Create(final: true);
+        await using var store = await CreateStore(final: true);
         var report = await store.Report();
         var trigger = $"CREATE TRIGGER fail_write BEFORE {(table is "Transactions" or "TournamentSettlements" ? "INSERT" : "UPDATE")} ON {table} BEGIN SELECT RAISE(ABORT, 'injected'); END;";
         await using (var db = store.Open())
-            await db.Database.ExecuteSqlRawAsync(trigger);
+            await db.Database.ExecuteSqlRawAsync(db.Database.IsNpgsql()
+                ? PostgresTestDatabase.FailureTrigger(table, table is "Transactions" or "TournamentSettlements" ? "INSERT" : "UPDATE")
+                : trigger);
         await Assert.ThrowsAsync<DbUpdateException>(() => store.Confirm(3, report.ProposalId!.Value));
         await using var read = store.Open();
         var match = await store.Match();
@@ -506,10 +540,12 @@ public partial class MatchResultTests
     [InlineData(true)]
     public async Task InjectedResolutionFailure_RollsBackDisputeAndBracketOrFinal(bool final)
     {
-        await using var store = await Store.Create(final: final);
+        await using var store = await CreateStore(final: final);
         var disputeId = await store.Dispute();
         await using (var db = store.Open())
-            await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER fail_dispute BEFORE UPDATE ON Disputes BEGIN SELECT RAISE(ABORT, 'injected'); END;");
+            await db.Database.ExecuteSqlRawAsync(db.Database.IsNpgsql()
+                ? PostgresTestDatabase.FailureTrigger("Disputes", "UPDATE")
+                : "CREATE TRIGGER fail_dispute BEFORE UPDATE ON Disputes BEGIN SELECT RAISE(ABORT, 'injected'); END;");
         await Assert.ThrowsAsync<DbUpdateException>(() => store.Resolve(disputeId, 1, true, false));
         await using var read = store.Open();
         Assert.Equal(DisputeStatus.Open, (await read.Disputes.SingleAsync()).Status);
@@ -525,7 +561,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task MissingWallet_FinalizationFailsWithoutPartialCompletion()
     {
-        await using var store = await Store.Create(final: true);
+        await using var store = await CreateStore(final: true);
         var report = await store.Report();
         await using (var db = store.Open())
         {
@@ -539,7 +575,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task ZeroPrize_StillSettlesAndIncrementsCampusOnlyOnce()
     {
-        await using var store = await Store.Create(final: true);
+        await using var store = await CreateStore(final: true);
         await using (var db = store.Open())
         {
             (await db.Tournaments.SingleAsync()).PrizePool = 0;
@@ -557,7 +593,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task NotificationFailure_DoesNotUndoCommitOrCauseRepayment()
     {
-        await using var store = await Store.Create(final: true);
+        await using var store = await CreateStore(final: true);
         var report = await store.Report();
         store.Hub.Fail = true;
         await store.Confirm(3, report.ProposalId!.Value);
@@ -570,7 +606,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task IndependentConcurrentFinalConfirmations_PayOnce()
     {
-        await using var store = await Store.Create(final: true, fileBacked: true);
+        await using var store = await CreateStore(final: true, fileBacked: true);
         var report = await store.Report();
         using var gate = new Barrier(3);
         Task<MatchResultOutcome> Run() => Task.Run(async () =>
@@ -592,7 +628,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task OrganizerList_IsOwnershipScoped_AdminSeesAll_AndControllersEnforceActions()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         await store.Dispute();
         await using var db = store.Open();
         DisputeController Controller(int actor, string role) => new(db, store.Service(db))
@@ -623,7 +659,8 @@ public partial class MatchResultTests
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+        await using var postgres = UsePostgres ? await PostgresTestDatabase.Create() : null;
+        await using var db = postgres?.Open() ?? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
         await db.Database.MigrateAsync();
         for (var id = 1; id <= players; id++)
             db.Users.Add(new User { UserId = id, Username = $"seed{id}", Email = $"seed{id}@test",
@@ -658,7 +695,7 @@ public partial class MatchResultTests
     [InlineData(MatchStatus.Completed)]
     public async Task NonPlayingMatches_CannotReceiveNormalReports(MatchStatus status)
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         await using (var db = store.Open())
         {
             (await db.Matches.SingleAsync(m => m.MatchId == 1)).Status = status;
@@ -671,7 +708,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task UnassignedAndSamePlayerMatches_CannotBeReported()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         foreach (int? player2 in new int?[] { null, 2 })
         {
             await using (var db = store.Open())
@@ -686,7 +723,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task ConcurrentFinalResolutions_SettleOnce()
     {
-        await using var store = await Store.Create(final: true, fileBacked: true);
+        await using var store = await CreateStore(final: true, fileBacked: true);
         var dispute = await store.Dispute();
         using var gate = new Barrier(3);
         Task<int> Run() => Task.Run(async () =>
@@ -707,7 +744,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task CorruptLegacyDownstreamSlot_CannotBeReportedOrSettled()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await store.Confirm(3, report.ProposalId!.Value);
         await store.CompleteOtherSemi();
@@ -728,7 +765,7 @@ public partial class MatchResultTests
     [InlineData("downstream")]
     public async Task InvalidFinalTopology_DoesNotSettle(string problem)
     {
-        await using var store = await Store.Create(final: true);
+        await using var store = await CreateStore(final: true);
         var report = await store.Report();
         await using (var db = store.Open())
         {
@@ -747,7 +784,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task ContextWithStaleTrackedMatch_CannotFinalizeOldSnapshot()
     {
-        await using var store = await Store.Create();
+        await using var store = await CreateStore();
         var report = await store.Report();
         await using var stale = store.Open();
         await stale.Matches.SingleAsync(m => m.MatchId == 1);
@@ -759,7 +796,7 @@ public partial class MatchResultTests
     [Fact]
     public async Task ConcurrentFinalConfirmAndReject_ProduceOneCoherentOutcome()
     {
-        await using var store = await Store.Create(final: true, fileBacked: true);
+        await using var store = await CreateStore(final: true, fileBacked: true);
         var report = await store.Report();
         using var gate = new Barrier(3);
         Task<int> Run(bool reject) => Task.Run(async () =>
@@ -797,6 +834,7 @@ public partial class MatchResultTests
         private readonly SqliteConnection? keeper;
         private readonly string? file;
         private readonly string connection;
+        public PostgresTestDatabase? postgres;
         public RecordingHub Hub { get; } = new();
         public Store(bool fileBacked)
         {
@@ -812,12 +850,13 @@ public partial class MatchResultTests
                 connection = "";
             }
         }
-        public AppDbContext Open() => new(new DbContextOptionsBuilder<AppDbContext>()
+        public AppDbContext Open() => postgres?.Open() ?? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite(keeper ?? new SqliteConnection(connection), contextOwnsConnection: keeper == null).Options);
         public MatchResultService Service(AppDbContext db) => new(db, Hub, NullLogger<MatchResultService>.Instance);
-        public static async Task<Store> Create(bool final = false, bool fileBacked = false)
+        public static async Task<Store> Create(bool final = false, bool fileBacked = false, bool usePostgres = false)
         {
             var store = new Store(fileBacked);
+            if (usePostgres) store.postgres = await PostgresTestDatabase.Create();
             await using var db = store.Open();
             await db.Database.MigrateAsync();
             for (var id = 1; id <= 6; id++)
@@ -845,6 +884,12 @@ public partial class MatchResultTests
                 next.Player2SourceMatchId = 2;
                 await db.SaveChangesAsync();
             }
+            if (usePostgres) await db.Database.ExecuteSqlRawAsync("""
+                SELECT setval(pg_get_serial_sequence('vault."Matches"', 'MatchId'), (SELECT MAX("MatchId") FROM vault."Matches"));
+                SELECT setval(pg_get_serial_sequence('vault."Brackets"', 'BracketId'), 1);
+                SELECT setval(pg_get_serial_sequence('vault."Tournaments"', 'TournamentId'), 1);
+                SELECT setval(pg_get_serial_sequence('vault."Users"', 'UserId'), 6);
+                """);
             return store;
         }
         public async Task<Match> Match(int id = 1)
@@ -890,6 +935,7 @@ public partial class MatchResultTests
         }
         public async ValueTask DisposeAsync()
         {
+            if (postgres != null) await postgres.DisposeAsync();
             if (keeper != null) await keeper.DisposeAsync();
             if (file != null) File.Delete(file);
         }
@@ -919,4 +965,12 @@ public partial class MatchResultTests
             return Task.CompletedTask;
         }
     }
+}
+
+// Run the identical integrity contract on the real server, including independent
+// connections, injected server failures and the entire feeder corruption matrix.
+[Collection("PostgresContracts")]
+public sealed class PostgresMatchResultTests : MatchResultTests
+{
+    protected override bool UsePostgres => true;
 }

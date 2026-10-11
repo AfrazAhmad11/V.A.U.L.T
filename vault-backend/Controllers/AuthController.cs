@@ -53,12 +53,10 @@ namespace VaultBackend.Controllers
                 IsInstitutionVerified = dto.Email.ToLower().EndsWith(".edu") || dto.Email.ToLower().EndsWith(".edu.pk")
             };
 
+            // EF inserts the graph in one transaction: a failed wallet insert must
+            // never leave an account that cannot register or be retried.
+            user.Wallet = new Wallet();
             _db.Users.Add(user);
-            await _db.SaveChangesAsync();
-
-            // Create wallet for new user
-            var wallet = new Wallet { UserId = user.UserId };
-            _db.Wallets.Add(wallet);
             await _db.SaveChangesAsync();
 
             return StatusCode(201, new { message = "Account created successfully", userId = user.UserId });

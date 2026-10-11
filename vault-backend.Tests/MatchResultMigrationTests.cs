@@ -10,6 +10,18 @@ namespace VaultBackend.Tests;
 
 public class MatchResultMigrationTests
 {
+    protected virtual bool UsePostgres => false;
+    private static Task<int> ExecuteSql(AppDbContext db, string sql)
+    {
+        if (db.Database.IsNpgsql())
+        {
+            sql = sql.Replace("CURRENT_TIMESTAMP, 0, 0)", "CURRENT_TIMESTAMP, 0, false)")
+                .Replace("CURRENT_TIMESTAMP, 1, 0, CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP, 1, false, CURRENT_TIMESTAMP")
+                .Replace("CURRENT_TIMESTAMP, 1)", "CURRENT_TIMESTAMP, true)");
+            sql = PostgresTestDatabase.QuoteSql(sql);
+        }
+        return db.Database.ExecuteSqlRawAsync(sql);
+    }
     // Independent review reproduction P1-3. Exercise both a direct legacy upgrade
     // and databases on the already-shipped integrity migration.
     [Theory]
@@ -43,10 +55,11 @@ public class MatchResultMigrationTests
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+        await using var postgres = UsePostgres ? await PostgresTestDatabase.Create(migrate: false) : null;
+        await using var db = postgres?.Open() ?? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
         var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync("20261007225451_TournamentRegistrationIntegrity");
-        await db.Database.ExecuteSqlRawAsync("""
+        await migrator.MigrateAsync(UsePostgres ? "20261008231309_InitialPostgres" : "20261007225451_TournamentRegistrationIntegrity");
+        await ExecuteSql(db, """
             INSERT INTO Users (UserId, Username, Email, PasswordHash, GameTag, City, Rank, Role, Bio, CreatedAt,
                                CampusChampionCount, IsInstitutionVerified)
             VALUES (1, 'owner', 'owner@test', '', '', '', 3, 1, '', CURRENT_TIMESTAMP, 0, 0),
@@ -65,7 +78,7 @@ public class MatchResultMigrationTests
                    (2, 1, 1, 2, 4, 5, 4, 3, 1, 2, 3);
             """);
         if (state != "valid-fresh")
-            await migrator.MigrateAsync("20261008230525_MatchResultIntegrity");
+            await migrator.MigrateAsync(UsePostgres ? "20261011220437_PostgresMatchIntegrity" : "20261008230525_MatchResultIntegrity");
         var sql = state switch
         {
             "missing-player" => "UPDATE Matches SET Player2Id = NULL WHERE MatchId = 3",
@@ -102,7 +115,10 @@ public class MatchResultMigrationTests
                 """,
             _ => "SELECT 1"
         };
-        await db.Database.ExecuteSqlRawAsync(sql);
+        if (UsePostgres) await db.Database.ExecuteSqlRawAsync("""
+            SELECT setval(pg_get_serial_sequence('vault."Matches"', 'MatchId'), 3);
+            """);
+        await ExecuteSql(db, sql);
         await db.Database.MigrateAsync();
         var matches = await db.Matches.AsNoTracking().OrderBy(m => m.MatchId).ToListAsync();
         var target = matches.Single(m => m.MatchId == 3);
@@ -135,10 +151,11 @@ public class MatchResultMigrationTests
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+        await using var postgres = UsePostgres ? await PostgresTestDatabase.Create(migrate: false) : null;
+        await using var db = postgres?.Open() ?? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
         var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync("20261007225451_TournamentRegistrationIntegrity");
-        await db.Database.ExecuteSqlRawAsync("""
+        await migrator.MigrateAsync(UsePostgres ? "20261008231309_InitialPostgres" : "20261007225451_TournamentRegistrationIntegrity");
+        await ExecuteSql(db, """
             INSERT INTO Users (UserId, Username, Email, PasswordHash, GameTag, City, Rank, Role, Bio, CreatedAt,
                                CampusChampionCount, IsInstitutionVerified)
             VALUES (1, 'owner', 'owner@test', '', '', '', 3, 1, '', CURRENT_TIMESTAMP, 0, 0),
@@ -156,7 +173,7 @@ public class MatchResultMigrationTests
                    (2, 2, 1, 1, 2, 3, 2, 3, 1, 3, 3);
             """);
         if (mismatchedSlot)
-            await db.Database.ExecuteSqlRawAsync("UPDATE Matches SET Player1Id = 1 WHERE MatchId = 3;");
+            await ExecuteSql(db, "UPDATE Matches SET Player1Id = 1 WHERE MatchId = 3;");
         await db.Database.MigrateAsync();
 
         var settlement = await db.TournamentSettlements.SingleAsync();
@@ -172,7 +189,7 @@ public class MatchResultMigrationTests
         Assert.Equal(MatchStatus.Completed, (await db.Matches.SingleAsync(m => m.MatchId == 1)).Status);
         Assert.Equal(3, (await db.Matches.SingleAsync(m => m.MatchId == 1)).Player1Score);
         Assert.False(db.Database.HasPendingModelChanges());
-        await using (var command = connection.CreateCommand())
+        if (!UsePostgres) await using (var command = connection.CreateCommand())
         {
             command.CommandText = "PRAGMA foreign_key_check;";
             await using var reader = await command.ExecuteReaderAsync();
@@ -183,9 +200,15 @@ public class MatchResultMigrationTests
         db.TournamentSettlements.Add(new() { TournamentId = 1, SettledAt = DateTime.UtcNow });
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         db.ChangeTracker.Clear();
-        await migrator.MigrateAsync("20261007225451_TournamentRegistrationIntegrity");
+        await migrator.MigrateAsync(UsePostgres ? "20261008231309_InitialPostgres" : "20261007225451_TournamentRegistrationIntegrity");
         await db.Database.MigrateAsync();
         Assert.Single(await db.TournamentSettlements.ToListAsync());
         Assert.Equal(3, await db.Matches.CountAsync());
     }
+}
+
+[Collection("PostgresContracts")]
+public sealed class PostgresMatchResultMigrationTests : MatchResultMigrationTests
+{
+    protected override bool UsePostgres => true;
 }

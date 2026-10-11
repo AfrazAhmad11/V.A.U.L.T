@@ -14,12 +14,61 @@ namespace VaultBackend.Tests;
 
 public class TournamentRegistrationTests
 {
+    protected virtual bool UsePostgres => false;
+    private Task<TestStore> CreateStore(decimal fee = 0, int capacity = 4,
+        TournamentStatus status = TournamentStatus.Open, string? institution = null, bool fileBacked = false) =>
+        TestStore.Create(fee, capacity, status, institution, fileBacked, UsePostgres);
+
+    [Fact]
+    public async Task ConcurrentRegistrationAndCapacityEdit_ValidateUnderSameLock()
+    {
+        await using var store = await CreateStore(fileBacked: true);
+        await store.Join(2); await store.Join(3);
+        using var gate = new Barrier(3);
+        var join = Task.Run(async () => { gate.SignalAndWait(TimeSpan.FromSeconds(20)); return await store.Join(4); });
+        var edit = Task.Run(async () => {
+            await using var db = store.Open();
+            await db.Tournaments.FindAsync(1); // Deliberately cache the earlier roster state.
+            gate.SignalAndWait(TimeSpan.FromSeconds(20));
+            return Code(await Controller(db, 1).Update(1, Dto(2)));
+        });
+        gate.SignalAndWait(TimeSpan.FromSeconds(20));
+        await Task.WhenAll(join, edit);
+        Assert.True((await join == 201 && await edit == 400) || (await join == 400 && await edit == 200));
+        await using var read = store.Open();
+        var tournament = await read.Tournaments.SingleAsync();
+        Assert.Equal(await read.TournamentRegistrations.CountAsync(), tournament.FilledSlots);
+        Assert.True(tournament.FilledSlots <= tournament.MaxSlots);
+    }
+
+    [Fact]
+    public async Task ConcurrentRegistrationAndCancellation_RefundOnlyCommittedRoster()
+    {
+        await using var store = await CreateStore(fee: 25, fileBacked: true);
+        await store.Join(2);
+        using var gate = new Barrier(3);
+        var join = Task.Run(async () => {
+            await using var db = store.Open(); gate.SignalAndWait(TimeSpan.FromSeconds(20));
+            var result = await Controller(db, 3).Join(1);
+            return result is StatusCodeResult status ? status.StatusCode : Code(result);
+        });
+        var cancel = Task.Run(async () => {
+            await using var db = store.Open(); gate.SignalAndWait(TimeSpan.FromSeconds(20));
+            return Code(await Controller(db, 1).Delete(1));
+        });
+        gate.SignalAndWait(TimeSpan.FromSeconds(20)); await Task.WhenAll(join, cancel);
+        Assert.Equal(200, await cancel); Assert.Contains(await join, new[] { 201, 404 });
+        await using var read = store.Open();
+        Assert.Empty(await read.Tournaments.ToListAsync()); Assert.Empty(await read.TournamentRegistrations.ToListAsync());
+        Assert.All(await read.Wallets.ToListAsync(), w => Assert.Equal(100, w.Balance));
+        Assert.Equal(await join == 201 ? 4 : 2, await read.Transactions.CountAsync());
+    }
     [Theory]
     [InlineData(1)]
     [InlineData(2030)]
     public async Task CreateAndRead_PreserveExplicitStartAcrossContexts(int year)
     {
-        await using var store = await TestStore.Create();
+        await using var store = await CreateStore();
         var expected = year == 1 ? DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc)
             : new DateTime(year, 4, 5, 12, 30, 0, DateTimeKind.Utc);
         await using (var db = store.Open())
@@ -40,7 +89,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task OmittedStart_DefaultsOnlyOnCreate_AndUpdatePreservesIt()
     {
-        await using var store = await TestStore.Create();
+        await using var store = await CreateStore();
         var before = DateTime.UtcNow.AddDays(7);
         await using (var db = store.Open())
             Assert.Equal(201, Code(await Controller(db, 1).Create(Dto(4))));
@@ -61,7 +110,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task PaidJoin_DebitsExactlyOnce_AndDuplicateIsFriendly()
     {
-        await using var store = await TestStore.Create(fee: 25);
+        await using var store = await CreateStore(fee: 25);
         Assert.Equal(201, await store.Join(2));
         Assert.Equal((1, 1, TournamentStatus.Open, 75m, 1), await store.Snapshot());
         await using (var db = store.Open())
@@ -79,7 +128,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task FreeJoin_UpdatesCountWithoutLedger()
     {
-        await using var store = await TestStore.Create();
+        await using var store = await CreateStore();
         Assert.Equal(201, await store.Join(2));
         Assert.Equal((1, 1, TournamentStatus.Open, 100m, 0), await store.Snapshot());
     }
@@ -87,19 +136,22 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task DatabaseUniqueIndex_RejectsDuplicateWithoutController()
     {
-        await using var store = await TestStore.Create();
+        await using var store = await CreateStore();
         Assert.Equal(201, await store.Join(2));
         await using var db = store.Open();
         db.TournamentRegistrations.Add(new TournamentRegistration { TournamentId = 1, UserId = 2 });
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Equal(2067, Assert.IsType<SqliteException>(exception.InnerException).SqliteExtendedErrorCode);
+        if (UsePostgres)
+            Assert.Equal(Npgsql.PostgresErrorCodes.UniqueViolation, Assert.IsType<Npgsql.PostgresException>(exception.InnerException).SqlState);
+        else
+            Assert.Equal(2067, Assert.IsType<SqliteException>(exception.InnerException).SqliteExtendedErrorCode);
         Assert.Equal((1, 1, TournamentStatus.Open, 100m, 0), await store.Snapshot());
     }
 
     [Fact]
     public async Task CapacityAndThresholds_RejectExtraPlayerWithoutCharging()
     {
-        await using var store = await TestStore.Create(fee: 25);
+        await using var store = await CreateStore(fee: 25);
         foreach (var user in new[] { 2, 3, 4 })
             Assert.Equal(201, await store.Join(user));
         Assert.Equal((3, 3, TournamentStatus.FillingFast, 75m, 3), await store.Snapshot());
@@ -118,7 +170,7 @@ public class TournamentRegistrationTests
     [InlineData(TournamentStatus.Full)]
     public async Task ClosedState_RejectsJoinWithoutChanges(TournamentStatus status)
     {
-        await using var store = await TestStore.Create(fee: 25, status: status);
+        await using var store = await CreateStore(fee: 25, status: status);
         var before = await store.Snapshot();
         Assert.Equal(400, await store.Join(2));
         Assert.Equal(before, await store.Snapshot());
@@ -127,7 +179,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task InsufficientBalance_LeavesEverythingUnchanged()
     {
-        await using var store = await TestStore.Create(fee: 101);
+        await using var store = await CreateStore(fee: 101);
         var before = await store.Snapshot();
         Assert.Equal(402, await store.Join(2));
         Assert.Equal(before, await store.Snapshot());
@@ -140,12 +192,13 @@ public class TournamentRegistrationTests
     [InlineData("Tournaments", "UPDATE")]
     public async Task DatabaseFailure_RollsBackWholeJoin_AndPropagates(string table, string operation)
     {
-        await using var store = await TestStore.Create(fee: 25);
+        await using var store = await CreateStore(fee: 25);
         await using (var setup = store.Open())
         {
             // Test-only fault injection in the database, never in production code.
             var sql = $"CREATE TRIGGER FailJoin BEFORE {operation} ON {table} BEGIN SELECT RAISE(ABORT, 'injected failure'); END;";
-            await setup.Database.ExecuteSqlRawAsync(sql);
+            await setup.Database.ExecuteSqlRawAsync(setup.Database.IsNpgsql()
+                ? PostgresTestDatabase.FailureTrigger(table, operation) : sql);
         }
         var before = await store.Snapshot();
         await Assert.ThrowsAsync<DbUpdateException>(() => store.Join(2));
@@ -158,7 +211,7 @@ public class TournamentRegistrationTests
     [InlineData("NUST", 201)]
     public async Task InstitutionRestriction_IsPreserved(string? institution, int expected)
     {
-        await using var store = await TestStore.Create(fee: 25, institution: "NUST");
+        await using var store = await CreateStore(fee: 25, institution: "NUST");
         await using (var db = store.Open())
         {
             (await db.Users.FindAsync(2))!.Institution = institution;
@@ -173,7 +226,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task CapacityEdits_CannotShrinkBelowCount_AndCanReopenFullTournament()
     {
-        await using var store = await TestStore.Create(capacity: 2);
+        await using var store = await CreateStore(capacity: 2);
         Assert.Equal(201, await store.Join(2));
         Assert.Equal(201, await store.Join(3));
         var before = await store.Snapshot();
@@ -191,7 +244,7 @@ public class TournamentRegistrationTests
     [InlineData(true)]
     public async Task ConcurrentJoins_UseIndependentConnections_AndNeverOverbookOrDoubleCharge(bool sameUser)
     {
-        await using var store = await TestStore.Create(fee: 25, capacity: 2, fileBacked: true);
+        await using var store = await CreateStore(fee: 25, capacity: 2, fileBacked: true);
         Assert.Equal(201, await store.Join(2));
         using var gate = new Barrier(3);
         Task<int> Attempt(int user) => Task.Run(async () =>
@@ -212,7 +265,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task ConcurrentJoinsAcrossTournaments_CannotOverspendSameWallet()
     {
-        await using var store = await TestStore.Create(fee: 75, fileBacked: true);
+        await using var store = await CreateStore(fee: 75, fileBacked: true);
         await using (var db = store.Open())
         {
             db.Tournaments.Add(new Tournament { OrganizerId = 1, MaxSlots = 4, EntryFee = 75 });
@@ -239,7 +292,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task StaleWalletWrite_CannotOverwriteEntryFeeDebit()
     {
-        await using var store = await TestStore.Create(fee: 25);
+        await using var store = await CreateStore(fee: 25);
         await using var stale = store.Open();
         var wallet = await stale.Wallets.SingleAsync(w => w.UserId == 2);
         Assert.Equal(201, await store.Join(2));
@@ -251,7 +304,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task BracketStart_FreezesMembership_WithoutChangingSeeds()
     {
-        await using var store = await TestStore.Create();
+        await using var store = await CreateStore();
         Assert.Equal(201, await store.Join(2));
         Assert.Equal(201, await store.Join(3));
         await using (var db = store.Open())
@@ -265,7 +318,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task ActualRegistrationCount_RejectsJoinEvenIfStoredCountIsStale()
     {
-        await using var store = await TestStore.Create(capacity: 2, fee: 25);
+        await using var store = await CreateStore(capacity: 2, fee: 25);
         await using (var db = store.Open())
         {
             db.TournamentRegistrations.AddRange(
@@ -281,7 +334,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task SuccessfulJoin_ReconcilesStoredCountFromMembership()
     {
-        await using var store = await TestStore.Create();
+        await using var store = await CreateStore();
         await using (var db = store.Open())
         {
             (await db.Tournaments.FindAsync(1))!.FilledSlots = 2;
@@ -294,7 +347,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task MissingWallet_RejectsPaidJoinWithoutChanges()
     {
-        await using var store = await TestStore.Create(fee: 25);
+        await using var store = await CreateStore(fee: 25);
         await using (var db = store.Open())
         {
             db.Wallets.Remove(await db.Wallets.SingleAsync(w => w.UserId == 2));
@@ -310,7 +363,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task DeleteAfterJoin_RefundsOnceAndRemovesMembership()
     {
-        await using var store = await TestStore.Create(fee: 25);
+        await using var store = await CreateStore(fee: 25);
         Assert.Equal(201, await store.Join(2));
         await using (var db = store.Open())
             Assert.Equal(200, Code(await Controller(db, 1).Delete(1)));
@@ -325,13 +378,14 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task BracketFailure_RollsBackMembershipFreezeAndPartialBracket()
     {
-        await using var store = await TestStore.Create();
+        await using var store = await CreateStore();
         Assert.Equal(201, await store.Join(2));
         Assert.Equal(201, await store.Join(3));
         await using (var db = store.Open())
         {
             await db.Database.ExecuteSqlRawAsync(
-                "CREATE TRIGGER FailBracket BEFORE UPDATE ON Tournaments BEGIN SELECT RAISE(ABORT, 'injected failure'); END;");
+                db.Database.IsNpgsql() ? PostgresTestDatabase.FailureTrigger("Tournaments", "UPDATE")
+                : "CREATE TRIGGER FailBracket BEFORE UPDATE ON Tournaments BEGIN SELECT RAISE(ABORT, 'injected failure'); END;");
             await Assert.ThrowsAsync<DbUpdateException>(
                 () => new BracketService(db).GenerateSingleEliminationBracket(1));
         }
@@ -344,7 +398,7 @@ public class TournamentRegistrationTests
     [Fact]
     public async Task ConcurrentBracketAndJoin_SeedExactlyTheCommittedMembership()
     {
-        await using var store = await TestStore.Create(fileBacked: true);
+        await using var store = await CreateStore(fileBacked: true);
         Assert.Equal(201, await store.Join(2));
         Assert.Equal(201, await store.Join(3));
         using var gate = new Barrier(3);
@@ -397,6 +451,7 @@ public class TournamentRegistrationTests
         private readonly SqliteConnection? keeper;
         private readonly string connectionString;
         private readonly string? file;
+        private PostgresTestDatabase? postgres;
 
         private TestStore(bool fileBacked)
         {
@@ -413,13 +468,14 @@ public class TournamentRegistrationTests
             }
         }
 
-        public AppDbContext Open() => new(new DbContextOptionsBuilder<AppDbContext>()
+        public AppDbContext Open() => postgres?.Open() ?? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite(keeper ?? new SqliteConnection(connectionString), contextOwnsConnection: keeper == null).Options);
 
         public static async Task<TestStore> Create(decimal fee = 0, int capacity = 4,
-            TournamentStatus status = TournamentStatus.Open, string? institution = null, bool fileBacked = false)
+            TournamentStatus status = TournamentStatus.Open, string? institution = null, bool fileBacked = false, bool usePostgres = false)
         {
             var store = new TestStore(fileBacked);
+            if (usePostgres) store.postgres = await PostgresTestDatabase.Create();
             await using var db = store.Open();
             await db.Database.MigrateAsync();
             for (var id = 1; id <= 6; id++)
@@ -428,6 +484,10 @@ public class TournamentRegistrationTests
             db.Tournaments.Add(new Tournament { TournamentId = 1, OrganizerId = 1, MaxSlots = capacity,
                 EntryFee = fee, Status = status, TargetInstitution = institution });
             await db.SaveChangesAsync();
+            if (usePostgres) await db.Database.ExecuteSqlRawAsync("""
+                SELECT setval(pg_get_serial_sequence('vault."Tournaments"', 'TournamentId'), 1);
+                SELECT setval(pg_get_serial_sequence('vault."Users"', 'UserId'), 6);
+                """);
             return store;
         }
 
@@ -447,8 +507,15 @@ public class TournamentRegistrationTests
 
         public async ValueTask DisposeAsync()
         {
+            if (postgres != null) await postgres.DisposeAsync();
             if (keeper != null) await keeper.DisposeAsync();
             if (file != null) File.Delete(file);
         }
     }
+}
+
+[Collection("PostgresContracts")]
+public sealed class PostgresTournamentRegistrationTests : TournamentRegistrationTests
+{
+    protected override bool UsePostgres => true;
 }
