@@ -17,6 +17,8 @@ using Xunit;
 
 namespace VaultBackend.Tests;
 
+// SQL identifiers/passwords below are generated GUIDs owned by this disposable test.
+#pragma warning disable EF1002
 [Collection("PostgresContracts")]
 public sealed class PostgresHttpSecurityTests
 {
@@ -24,6 +26,8 @@ public sealed class PostgresHttpSecurityTests
     [Fact]
     public async Task RestrictedRole_TlsHttp_SignupRollback_NoPrivilegeOrMoneyInjection_FreeLifecycle()
     {
+        var tls = Environment.GetEnvironmentVariable("VAULT_TEST_POSTGRES_TLS")
+            ?? throw new InvalidOperationException("Set VAULT_TEST_POSTGRES_TLS to the local test server with SSL Mode=VerifyFull and its trusted root certificate.");
         await using var store = await PostgresTestDatabase.Create();
         var role = "vault_http_" + Guid.NewGuid().ToString("N");
         var password = Guid.NewGuid().ToString("N");
@@ -39,8 +43,6 @@ public sealed class PostgresHttpSecurityTests
             .Replace("vault_demo", role).Replace("DATABASE postgres", $"DATABASE \"{database}\"");
         await owner.Database.ExecuteSqlRawAsync(grants);
         await owner.Database.ExecuteSqlRawAsync($"ALTER ROLE \"{role}\" PASSWORD '{password}'");
-        var tls = Environment.GetEnvironmentVariable("VAULT_TEST_POSTGRES_TLS")
-            ?? throw new InvalidOperationException("Set VAULT_TEST_POSTGRES_TLS to the local test server with SSL Mode=VerifyFull and its trusted root certificate.");
         var cs = new NpgsqlConnectionStringBuilder(tls) { Database = database, Username = role, Password = password, Pooling = false };
         try
         {
@@ -84,7 +86,7 @@ public sealed class PostgresHttpSecurityTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(player.UserId, "Player"));
             Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/tournaments/{tournament}/join", new { })).StatusCode);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(organizer, "Organizer"));
-            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/brackets/generate/{tournament}", new { })).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/brackets/generate/{tournament}", new { })).StatusCode);
             var match = await owner.Matches.AsNoTracking().SingleAsync(m => m.Bracket.TournamentId == tournament);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(match.Player1Id!.Value, "Player"));
             var proposal = await client.PostAsJsonAsync($"/api/matches/{match.MatchId}/report", new { Player1Score = 3, Player2Score = 1, Amount = 1000 });
@@ -93,6 +95,34 @@ public sealed class PostgresHttpSecurityTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(match.Player2Id!.Value, "Player"));
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/matches/{match.MatchId}/confirm", new { ProposalId = proposalId })).StatusCode);
             Assert.Equal(0, (await owner.TournamentSettlements.SingleAsync()).Amount);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(organizer, "Organizer"));
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/api/tournaments/{tournament}")).StatusCode);
+            // Restricted-role edits and cancellation, then a separately adjudicated final.
+            var extra = await client.PostAsJsonAsync("/api/tournaments", free);
+            var extraId = (await extra.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("tournamentId").GetInt32();
+            Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/tournaments/{extraId}", free)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/tournaments/{extraId}")).StatusCode);
+            extra = await client.PostAsJsonAsync("/api/tournaments", free);
+            extraId = (await extra.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("tournamentId").GetInt32();
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/tournaments/{extraId}/join", new { })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(player.UserId, "Player"));
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/tournaments/{extraId}/join", new { })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(organizer, "Organizer"));
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/brackets/generate/{extraId}", new { })).StatusCode);
+            var disputed = await owner.Matches.AsNoTracking().SingleAsync(m => m.Bracket.TournamentId == extraId);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(disputed.Player1Id!.Value, "Player"));
+            var reported = await client.PostAsJsonAsync($"/api/matches/{disputed.MatchId}/report", new { Player1Score = 3, Player2Score = 1 });
+            var pending = (await reported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("proposalId").GetGuid();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(disputed.Player2Id!.Value, "Player"));
+            var rejected = await client.PostAsJsonAsync($"/api/matches/{disputed.MatchId}/reject", new { ProposalId = pending, Reason = "Disputed demo score" });
+            Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+            var disputeId = (await rejected.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("disputeId").GetInt32();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(organizer, "Organizer"));
+            Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/disputes/{disputeId}/resolve", new {
+                WinnerId = disputed.Player1Id, Player1Score = 3, Player2Score = 1, Resolution = "Reviewed demonstration" })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(player.UserId, "Player"));
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/disputes", new { MatchId = disputed.MatchId, Reason = "Repeat appeal is final" })).StatusCode);
+            Assert.Equal(2, await owner.TournamentSettlements.CountAsync());
             Assert.Empty(await owner.Transactions.ToListAsync());
             Assert.All(await owner.Wallets.ToListAsync(), w => { Assert.Equal(0, w.Balance); Assert.Equal(0, w.VaultPoints); });
             // Bypass HTTP and the SaveChanges interceptor with the same restricted DB role.
@@ -105,6 +135,8 @@ public sealed class PostgresHttpSecurityTests
                 "UPDATE vault.\"Tournaments\" SET \"PrizePool\"=1",
                 "UPDATE vault.\"Tournaments\" SET \"EntryFee\"=1",
                 "UPDATE vault.\"TournamentSettlements\" SET \"Amount\"=1",
+                $"INSERT INTO vault.\"Wallets\" (\"UserId\",\"Balance\",\"VaultPoints\",\"Currency\",\"CreatedAt\") VALUES ({player.UserId},1,0,'PKR',now())",
+                $"INSERT INTO vault.\"Transactions\" (\"WalletId\",\"Amount\",\"Type\",\"Description\",\"CreatedAt\") VALUES ({wallet.WalletId},1,0,'attack',now())",
                 "CREATE TABLE vault.attack (id int)",
                 "INSERT INTO vault.\"Users\" (\"Username\",\"Email\",\"PasswordHash\",\"GameTag\",\"City\",\"Rank\",\"Role\",\"Bio\",\"CreatedAt\",\"IsInstitutionVerified\",\"CampusChampionCount\") VALUES ('evil','evil@example.invalid','','','',3,2,'',now(),false,0)" })
             {

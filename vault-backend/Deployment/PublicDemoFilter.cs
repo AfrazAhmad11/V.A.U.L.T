@@ -17,7 +17,7 @@ public sealed class PublicDemoFilter(IConfiguration configuration) : IAsyncActio
             var allowed = (action.ControllerName, action.ActionName) is
                 ("Auth", "Login") or ("Auth", "Register") or
                 ("Tournaments", "Create" or "Join" or "Update" or "Delete") or
-                ("Bracket", "Generate") or
+                ("Bracket", "GenerateBracket") or
                 ("Match", "ReportScore" or "Confirm" or "Reject") or
                 ("Dispute", "FileDispute" or "ResolveDispute");
             if (!allowed)
