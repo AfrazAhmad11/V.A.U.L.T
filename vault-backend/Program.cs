@@ -71,6 +71,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 // ─── Services ─────────────────────────────────────────────────
 builder.Services.AddScoped<JwtService>();
 builder.Services.AddScoped<BracketService>();
+builder.Services.AddScoped<MatchResultService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddControllers(options => options.Filters.Add<PublicDemoFilter>());
 builder.Services.AddSignalR();

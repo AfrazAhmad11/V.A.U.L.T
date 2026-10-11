@@ -17,6 +17,10 @@ namespace VaultBackend.Models
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? ResolvedAt { get; set; }
 
+        public int? ResolvedByUserId { get; set; }
+        public int? ConflictingPlayer1Score { get; set; }
+        public int? ConflictingPlayer2Score { get; set; }
+
         // Navigation
         public Match Match { get; set; } = null!;
         public User FiledBy { get; set; } = null!;

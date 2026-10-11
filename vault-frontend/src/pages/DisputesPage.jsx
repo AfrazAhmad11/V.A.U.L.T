@@ -8,6 +8,7 @@ function DisputesPage() {
   const [resolveModal, setResolveModal] = useState(null)
   const [resolution, setResolution] = useState('')
   const [winnerId, setWinnerId] = useState('')
+  const [scores, setScores] = useState({ player1Score: '', player2Score: '' })
   const [submitting, setSubmitting] = useState(false)
   const [toast, setToast] = useState('')
   const navigate = useNavigate()
@@ -25,12 +26,12 @@ function DisputesPage() {
   }
 
   const handleResolve = async () => {
-    if (!resolution || !winnerId) { setToast('Please fill in resolution and winner ID'); return }
+    if (!resolution.trim() || !winnerId || scores.player1Score === '' || scores.player2Score === '') { setToast('Please select a winner and provide scores and resolution'); return }
     setSubmitting(true)
     try {
-      await api.put(`/disputes/${resolveModal.disputeId}/resolve`, { resolution, winnerId: parseInt(winnerId) })
+      await api.put(`/disputes/${resolveModal.disputeId}/resolve`, { resolution, winnerId: Number(winnerId), player1Score: Number(scores.player1Score), player2Score: Number(scores.player2Score) })
       setToast('✅ Dispute resolved successfully!')
-      setResolveModal(null); setResolution(''); setWinnerId('')
+      setResolveModal(null); setResolution(''); setWinnerId(''); setScores({ player1Score: '', player2Score: '' })
       fetchDisputes()
     } catch (err) {
       setToast(err.response?.data?.message || 'Failed to resolve dispute')
@@ -108,8 +109,8 @@ function DisputesPage() {
                   <p style={s.reasonLabel}>✅ Resolution</p>
                   <p style={s.reasonText}>{d.resolution}</p>
                 </div>}
-                {d.status === 'Open' && (
-                  <button style={s.resolveBtn} onClick={()=>setResolveModal(d)}>
+                {(d.status === 'Open' || d.status === 'Reviewing') && (
+                  <button style={s.resolveBtn} onClick={()=>{setResolveModal(d);setWinnerId('');setResolution('');setScores({player1Score:'',player2Score:''})}}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>
                     Resolve Dispute
                   </button>
@@ -124,7 +125,9 @@ function DisputesPage() {
         <div style={s.overlay}><div style={s.modal}>
           <h3 style={s.mTitle}>⚖️ Resolve Dispute #{resolveModal.disputeId}</h3>
           <p style={s.mSub}>Match #{resolveModal.matchId} — Filed by {resolveModal.filedByUsername}</p>
-          <div style={s.mField}><label style={s.mLabel}>Winner User ID</label><input style={s.mInput} type="number" value={winnerId} onChange={e=>setWinnerId(e.target.value)} placeholder="Enter the winner's User ID"/></div>
+          <div style={s.mField}><label style={s.mLabel}>Authoritative Winner</label><select style={s.mInput} value={winnerId} onChange={e=>setWinnerId(e.target.value)}><option value="">Select participant</option><option value={resolveModal.player1Id}>{resolveModal.player1Name} (Player 1)</option><option value={resolveModal.player2Id}>{resolveModal.player2Name} (Player 2)</option></select></div>
+          <div style={s.mField}><label style={s.mLabel}>{resolveModal.player1Name} — Player 1 Score</label><input style={s.mInput} type="number" min="0" value={scores.player1Score} onChange={e=>setScores({...scores,player1Score:e.target.value})}/></div>
+          <div style={s.mField}><label style={s.mLabel}>{resolveModal.player2Name} — Player 2 Score</label><input style={s.mInput} type="number" min="0" value={scores.player2Score} onChange={e=>setScores({...scores,player2Score:e.target.value})}/></div>
           <div style={s.mField}><label style={s.mLabel}>Resolution Details</label><textarea style={{...s.mInput,height:'90px',resize:'none'}} value={resolution} onChange={e=>setResolution(e.target.value)} placeholder="Explain the resolution decision..."/></div>
           <div style={s.mBtns}>
             <button style={s.mCancel} onClick={()=>{setResolveModal(null);setResolution('');setWinnerId('')}}>Cancel</button>

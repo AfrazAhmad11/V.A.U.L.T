@@ -5,6 +5,7 @@ using System.Security.Claims;
 using VaultBackend.Data;
 using VaultBackend.DTOs;
 using VaultBackend.Models;
+using VaultBackend.Services;
 
 namespace VaultBackend.Controllers
 {
@@ -14,44 +15,22 @@ namespace VaultBackend.Controllers
     public class DisputeController : ControllerBase
     {
         private readonly AppDbContext _db;
-        public DisputeController(AppDbContext db) { _db = db; }
+        private readonly MatchResultService _results;
+        public DisputeController(AppDbContext db, MatchResultService results) { _db = db; _results = results; }
 
         [HttpPost]
         public async Task<IActionResult> FileDispute([FromBody] CreateDisputeDto dto)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-            var match = await _db.Matches.FindAsync(dto.MatchId);
-            if (match == null)
-                return NotFound(new { message = "Match not found" });
-
-            if (match.Player1Id != userId && match.Player2Id != userId)
-                return Forbid();
-
-            var existing = await _db.Disputes
-                .AnyAsync(d => d.MatchId == dto.MatchId && d.FiledByUserId == userId);
-            if (existing)
-                return BadRequest(new { message = "You already filed a dispute for this match" });
-
-            var dispute = new Dispute
+            try
             {
-                MatchId = dto.MatchId,
-                FiledByUserId = userId,
-                Reason = dto.Reason.Trim(),
-                EvidenceUrl = dto.EvidenceUrl?.Trim() ?? string.Empty,
-                Status = DisputeStatus.Open
-            };
-
-            match.Status = MatchStatus.Disputed;
-
-            _db.Disputes.Add(dispute);
-            await _db.SaveChangesAsync();
-
-            return StatusCode(201, new
+                var outcome = await _results.FileDispute(userId, dto);
+                return StatusCode(201, outcome);
+            }
+            catch (MatchResultException exception)
             {
-                message = "Dispute filed successfully. Match has been frozen pending review.",
-                disputeId = dispute.DisputeId
-            });
+                return StatusCode(exception.StatusCode, new { message = exception.Message });
+            }
         }
 
         [HttpGet]
@@ -74,6 +53,11 @@ namespace VaultBackend.Controllers
                 .OrderByDescending(d => d.CreatedAt)
                 .Select(d => new DisputeResponseDto
                 {
+                    Player1Id = d.Match.Player1Id,
+                    Player1Name = d.Match.Player1 == null ? null : d.Match.Player1.Username,
+                    Player2Id = d.Match.Player2Id,
+                    Player2Name = d.Match.Player2 == null ? null : d.Match.Player2.Username,
+                    ResolvedByUserId = d.ResolvedByUserId,
                     DisputeId = d.DisputeId,
                     MatchId = d.MatchId,
                     FiledByUserId = d.FiledByUserId,
@@ -95,61 +79,15 @@ namespace VaultBackend.Controllers
         public async Task<IActionResult> ResolveDispute(int disputeId, [FromBody] ResolveDisputeDto dto)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-            var dispute = await _db.Disputes
-                .Include(d => d.Match)
-                    .ThenInclude(m => m.Bracket)
-                    .ThenInclude(b => b.Tournament)
-                .FirstOrDefaultAsync(d => d.DisputeId == disputeId);
-
-            if (dispute == null)
-                return NotFound(new { message = "Dispute not found" });
-
-            if (!User.IsInRole("Admin") &&
-                dispute.Match.Bracket.Tournament.OrganizerId != userId)
+            try
             {
-                return Forbid();
+                return Ok(await _results.Resolve(disputeId, userId,
+                    User.IsInRole("Organizer"), User.IsInRole("Admin"), dto));
             }
-
-            if (dto.WinnerId == null ||
-                (dto.WinnerId != dispute.Match.Player1Id &&
-                 dto.WinnerId != dispute.Match.Player2Id))
+            catch (MatchResultException exception)
             {
-                return BadRequest(new { message = "Winner must be one of the players in this match." });
+                return StatusCode(exception.StatusCode, new { message = exception.Message });
             }
-
-            if (dispute.Status == DisputeStatus.Resolved)
-                return BadRequest(new { message = "Dispute is already resolved." });
-
-            var previousWinnerId = dispute.Match.WinnerId;
-
-            dispute.Status = DisputeStatus.Resolved;
-            dispute.Resolution = dto.Resolution.Trim();
-            dispute.ResolvedAt = DateTime.UtcNow;
-            dispute.Match.Status = MatchStatus.Completed;
-            dispute.Match.WinnerId = dto.WinnerId;
-
-            if (dispute.Match.NextMatchId.HasValue)
-            {
-                var nextMatch = await _db.Matches.FindAsync(dispute.Match.NextMatchId.Value);
-                if (nextMatch != null)
-                {
-                    if (previousWinnerId.HasValue && nextMatch.Player1Id == previousWinnerId)
-                        nextMatch.Player1Id = dto.WinnerId;
-                    else if (previousWinnerId.HasValue && nextMatch.Player2Id == previousWinnerId)
-                        nextMatch.Player2Id = dto.WinnerId;
-                    else if (nextMatch.Player1Id == null)
-                        nextMatch.Player1Id = dto.WinnerId;
-                    else if (nextMatch.Player2Id == null)
-                        nextMatch.Player2Id = dto.WinnerId;
-                    else if (nextMatch.Player1Id != dto.WinnerId &&
-                             nextMatch.Player2Id != dto.WinnerId)
-                        return Conflict(new { message = "Next match is already fully assigned." });
-                }
-            }
-
-            await _db.SaveChangesAsync();
-            return Ok(new { message = "Dispute resolved. Winner advanced." });
         }
     }
 }
