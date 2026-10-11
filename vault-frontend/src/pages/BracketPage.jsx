@@ -154,28 +154,7 @@ function BracketPage() {
                 player2Score: parseInt(scores.player2Score)
             })
 
-            // Check if this was the final match (no nextMatchId)
-            const isFinal = !reportModal.nextMatchId
-            const winnerName = parseInt(scores.player1Score) > parseInt(scores.player2Score)
-                ? reportModal.player1 : reportModal.player2
-
-            if (isFinal) {
-                // 🎊 Champion confetti explosion!
-                const duration = 4000
-                const end = Date.now() + duration
-                const colors = ['#6C63FF', '#8B5CF6', '#FFD700', '#22C55E', '#FF4655']
-                const frame = () => {
-                    confetti({ particleCount: 4, angle: 60, spread: 55, origin: { x: 0 }, colors })
-                    confetti({ particleCount: 4, angle: 120, spread: 55, origin: { x: 1 }, colors })
-                    if (Date.now() < end) requestAnimationFrame(frame)
-                }
-                frame()
-                confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 }, colors })
-                setChampion(winnerName)
-                setTimeout(() => setChampion(null), 8000)
-            }
-
-            setSuccessMsg(isFinal ? `🏆 ${winnerName} is the CHAMPION!` : 'Score reported! Bracket updated.')
+            setSuccessMsg('Result proposed. Awaiting opponent confirmation; no winner has advanced.')
             setReportModal(null)
             setScores({ player1Score: 0, player2Score: 0 })
             setTimeout(() => setSuccessMsg(''), 5000)
@@ -187,11 +166,36 @@ function BracketPage() {
         }
     }
 
+    const handleConfirm = async (match) => {
+        try {
+            setSubmitting(true)
+            const { data } = await api.post(`/matches/${match.matchId}/confirm`, { proposalId: match.proposalId })
+            setSuccessMsg('Result Confirmed. Match completed.')
+            if (data.status === 'Completed' && !match.nextMatchId) {
+                const name = data.winnerId === match.player1Id ? match.player1Name : match.player2Name
+                setChampion(name)
+                confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } })
+                setTimeout(() => setChampion(null), 8000)
+            }
+            await fetchBracket()
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to confirm result')
+            await fetchBracket()
+        } finally { setSubmitting(false) }
+    }
+
     const handleDispute = async () => {
         if (!disputeForm.reason) { alert('Please describe the dispute reason'); return }
         try {
             setSubmitting(true)
-            await api.post('/disputes', { matchId: disputeModal.matchId, reason: disputeForm.reason, evidenceUrl: disputeForm.evidenceUrl || '' })
+            if (disputeModal.proposalId) {
+                await api.post(`/matches/${disputeModal.matchId}/reject`, {
+                    proposalId: disputeModal.proposalId, reason: disputeForm.reason, evidenceUrl: disputeForm.evidenceUrl || null
+                })
+            } else {
+                await api.post('/disputes', { matchId: disputeModal.matchId, reason: disputeForm.reason,
+                    evidenceUrl: disputeForm.evidenceUrl || null })
+            }
             setSuccessMsg('Dispute filed! Match has been frozen pending review.')
             setDisputeModal(null)
             setDisputeForm({ reason: '', evidenceUrl: '' })
@@ -240,6 +244,7 @@ function BracketPage() {
             case 'Completed': return '#22C55E'
             case 'Disputed': return '#EF4444'
             case 'InProgress': return '#F59E0B'
+            case 'AwaitingConfirmation': return '#A78BFA'
             default: return '#8B8BA7'
         }
     }
@@ -342,7 +347,7 @@ function BracketPage() {
                                                 <div key={match.matchId} style={{...styles.matchCard, borderColor: match.status === 'Disputed' ? '#EF444444' : match.status === 'Completed' ? '#22C55E44' : 'rgba(108,99,255,0.2)'}}>
                                                     <div style={styles.matchHeader}>
                                                         <span style={styles.matchNum}>Match {match.matchNumber}</span>
-                                                        <span style={{...styles.statusBadge, color: getStatusColor(match.status), backgroundColor: getStatusColor(match.status) + '22'}}>{match.status === 'Completed' ? '✓' : match.status === 'Disputed' ? '⚠' : '○'} {match.status}</span>
+                                                        <span style={{...styles.statusBadge, color: getStatusColor(match.status), backgroundColor: getStatusColor(match.status) + '22'}}>{match.status === 'Completed' ? '✓' : match.status === 'Disputed' ? '⚠' : '○'} {match.status === 'AwaitingConfirmation' ? 'Awaiting Opponent Confirmation' : match.status === 'Disputed' ? 'Result Disputed' : match.status}</span>
                                                     </div>
                                                     <div style={{...styles.playerRow, backgroundColor: match.winnerName === match.player1Name && match.winnerName ? 'rgba(34,197,94,0.1)' : 'transparent', borderLeft: match.winnerName === match.player1Name && match.winnerName ? '3px solid #22C55E' : '3px solid transparent'}}>
                                                         <span style={{...styles.playerName, color: match.player1Name === 'TBD' ? '#8B8BA7' : '#fff', fontWeight: match.winnerName === match.player1Name ? '700' : '400'}}>{match.winnerName === match.player1Name && match.winnerName ? '🏆 ' : ''}{match.player1Name}</span>
@@ -353,10 +358,22 @@ function BracketPage() {
                                                         <span style={{...styles.playerName, color: match.player2Name === 'TBD' ? '#8B8BA7' : '#fff', fontWeight: match.winnerName === match.player2Name ? '700' : '400'}}>{match.winnerName === match.player2Name && match.winnerName ? '🏆 ' : ''}{match.player2Name}</span>
                                                         {match.player2Score !== null && match.player2Score !== undefined && <span style={styles.score}>{match.player2Score}</span>}
                                                     </div>
-                                                    {(match.status === 'Pending' || match.status === 'InProgress') && match.player1Name !== 'TBD' && match.player2Name !== 'TBD' && (
+                                                    {match.proposalId && (
+                                                        <p style={{ color: '#A78BFA', padding: '8px', fontSize: '12px' }}>
+                                                            Original proposal: {match.proposedPlayer1Score} – {match.proposedPlayer2Score}
+                                                            {match.status === 'Completed' && match.confirmedByUserId && match.player1Score === match.proposedPlayer1Score && match.player2Score === match.proposedPlayer2Score && ' · Result Confirmed'}
+                                                        </p>
+                                                    )}
+                                                    {[match.player1Id, match.player2Id].includes(Number(user.userId)) && (
                                                         <div style={styles.actions}>
-                                                            <button style={styles.reportBtn} onClick={() => setReportModal({matchId: match.matchId, player1: match.player1Name, player2: match.player2Name, nextMatchId: match.nextMatchId})}>📊 Report Score</button>
-                                                            <button style={styles.disputeBtn} onClick={() => setDisputeModal({ matchId: match.matchId, player1: match.player1Name, player2: match.player2Name })}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Dispute</button>
+                                                            {match.status === 'InProgress' && <>
+                                                                <button style={styles.reportBtn} disabled={submitting} onClick={() => setReportModal({matchId: match.matchId, player1: match.player1Name, player2: match.player2Name})}>Report Result</button>
+                                                                <button style={styles.disputeBtn} onClick={() => setDisputeModal({matchId: match.matchId, player1: match.player1Name, player2: match.player2Name})}>Dispute</button>
+                                                            </>}
+                                                            {match.status === 'AwaitingConfirmation' && match.reportedByUserId !== Number(user.userId) && <>
+                                                                <button style={styles.reportBtn} disabled={submitting} onClick={() => handleConfirm(match)}>Confirm Result</button>
+                                                                <button style={styles.disputeBtn} disabled={submitting} onClick={() => setDisputeModal({matchId: match.matchId, proposalId: match.proposalId, player1: match.player1Name, player2: match.player2Name})}>Dispute / Reject Result</button>
+                                                            </>}
                                                         </div>
                                                     )}
                                                 </div>
@@ -419,7 +436,7 @@ function BracketPage() {
                 <div style={styles.modalOverlay}>
                     <div style={styles.modal}>
                         <h3 style={styles.modalTitle}>📊 Report Match Score</h3>
-                        <p style={styles.modalSub}>Enter the final scores for this match</p>
+                        <p style={styles.modalSub}>Propose scores for your opponent to confirm. This does not finalize the match.</p>
 
                         <div style={styles.scoreRow}>
                             <div style={styles.scoreField}>

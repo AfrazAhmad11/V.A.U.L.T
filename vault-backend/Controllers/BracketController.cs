@@ -91,22 +91,7 @@ namespace VaultBackend.Controllers
                 TotalRounds = bracket.TotalRounds,
                 Players = players,
                 Matches = bracket.Matches.OrderBy(m => m.Round).ThenBy(m => m.MatchNumber)
-                    .Select(m => new MatchResponseDto
-                    {
-                        MatchId = m.MatchId,
-                        Round = m.Round,
-                        MatchNumber = m.MatchNumber,
-                        Player1Id = m.Player1Id,
-                        Player1Name = m.Player1?.Username ?? "TBD",
-                        Player2Id = m.Player2Id,
-                        Player2Name = m.Player2?.Username ?? "TBD",
-                        WinnerId = m.WinnerId,
-                        WinnerName = m.Winner?.Username,
-                        Player1Score = m.Player1Score,
-                        Player2Score = m.Player2Score,
-                        Status = m.Status.ToString(),
-                        NextMatchId = m.NextMatchId
-                    }).ToList()
+                    .Select(MatchResponseDto.FromMatch).ToList()
             };
 
             return Ok(response);
