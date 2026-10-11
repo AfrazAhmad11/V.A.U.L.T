@@ -136,6 +136,8 @@ app.MapGet("/health/ready", async (AppDbContext db, CancellationToken ct) =>
     try
     {
         // Also verifies schema/role permissions, not merely TCP connectivity.
+        if ((await db.Database.GetPendingMigrationsAsync(ct)).Any())
+            return Results.Json(new { status = "unavailable" }, statusCode: 503);
         await db.Tournaments.AsNoTracking().Select(t => t.TournamentId).Take(1).ToListAsync(ct);
         return Results.Ok(new { status = "ready" }) as IResult;
     }

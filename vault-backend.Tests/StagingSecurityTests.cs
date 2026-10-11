@@ -27,9 +27,7 @@ public class StagingSecurityTests
     [InlineData("/api/wallet/verify-session", "{\"sessionId\":\"mock_session_test\"}")]
     [InlineData("/api/wallet/convert", "{\"amountPkr\":100}")]
     [InlineData("/api/wallet/purchase", "{\"productId\":1}")]
-    [InlineData("/api/matches/1/report", "{\"player1Score\":1,\"player2Score\":0}")]
-    [InlineData("/api/brackets/generate/1", "{}")]
-    public async Task PublicDemo_RejectsMoneyAndCompetitionWrites(string path, string body)
+    public async Task PublicDemo_RejectsFinancialWrites(string path, string body)
     {
         using var factory = new StagingFactory();
         using var client = factory.CreateClient();

@@ -240,8 +240,10 @@ dotnet ef migrations add CHANGE_NAME --project vault-backend --context AppDbCont
 dotnet ef migrations add CHANGE_NAME --project vault-backend --context PostgresDbContext --output-dir Migrations/Postgres
 ```
 
-Never edit a deployed initial migration to absorb later changes. This initial PostgreSQL
-schema is based on main 7ce91b2. Rebase/reconcile any later match schema before merging.
+Never edit a deployed initial migration to absorb later changes. PostgreSQL now applies
+InitialPostgres, PostgresMatchIntegrity, then PostgresActivateSafeLegacyFinals. The
+SQLite migration files remain intact. Legacy results are retained, completed tournaments
+receive settlement markers, and only safe feeder links and pending finals are backfilled.
 CI must detect pending model changes for either context.
 
 SQLite -> PostgreSQL DATA transfer is deliberately NOT included. Start a fresh synthetic
@@ -254,6 +256,9 @@ normalization and ledger/count reconciliation; changing a connection string is n
 dotnet tool restore
 # Local disposable PostgreSQL only; the tests CREATE/DROP their own vault_test_* databases.
 $env:VAULT_TEST_POSTGRES = 'Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=LOCAL_TEST_PASSWORD;SSL Mode=Disable'
+# The HTTP suite uses the same disposable server with verified TLS. Generate a test-only
+# certificate for localhost, enable PostgreSQL ssl, and trust that certificate explicitly.
+$env:VAULT_TEST_POSTGRES_TLS = 'Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=LOCAL_TEST_PASSWORD;SSL Mode=VerifyFull;Root Certificate=C:/PRIVATE_TEST_CERT/server.crt'
 dotnet test vault-backend.Tests/vault-backend.Tests.csproj --configuration Release
 dotnet publish vault-backend/vault-backend.csproj --configuration Release
 dotnet ef migrations has-pending-model-changes --project vault-backend --context AppDbContext
@@ -262,8 +267,8 @@ docker build -f vault-backend/Dockerfile -t vault-free-staging .
 ```
 
 Frontend in vault-frontend: npm ci; npm test; set the two VITE variables; npm run build.
-PostgreSQL cases explicitly skip without VAULT_TEST_POSTGRES locally. CI supplies the
-server and variable, so a release review must require actual PostgreSQL results, not skips.
+The complete suite requires both PostgreSQL variables; it fails without the server or
+verified TLS configuration. CI provisions both. Release review requires real results.
 Do not point the test server variable at Supabase: the fixture requires database-creation
 privileges and intentionally drops only its randomly named test databases.
 
@@ -286,8 +291,8 @@ privileges and intentionally drops only its randomly named test databases.
 
 ## Integration and Deployment Checklist
 
-- [ ] PR reviewed; no unrelated match-result implementation imported.
-- [ ] Rebase against reviewed main after concurrent integrity changes; resolve only intentional overlaps.
+- [ ] PR independently reviewed at its final head.
+- [ ] Latest main, including the reviewed match-integrity implementation, integrated.
 - [ ] Both migration snapshots match the final shared model.
 - [ ] Backend/frontend tests and Docker CI succeed; no skipped PostgreSQL acceptance tests.
 - [ ] Free/no-card plan summaries checked on all three providers; no paid resources/add-ons.
@@ -299,7 +304,9 @@ privileges and intentionally drops only its randomly named test databases.
 - [ ] Public live AND ready endpoints return 200.
 - [ ] Public SPA deep links/refresh work; browser shows no HTTP/mixed-content/CORS errors.
 - [ ] Login and free registration verified; duplicate join cannot debit or duplicate membership.
-- [ ] Payment/mock/payout/admin writes rejected via direct HTTP, not merely hidden controls.
+- [ ] Payment/mock/wallet writes and paid tournaments rejected via direct HTTP.
+- [ ] Authorized free tournament edits, cancellation, start, results and disputes verified.
+- [ ] Signup cannot grant elevated roles or credits; failed wallet insertion leaves no account.
 - [ ] SignalR negotiate/connect/reconnect verified on public URLs.
 - [ ] Cold-start and manually resumed database behavior observed; outages accepted without upgrades.
 - [ ] Public URLs, deployed commit SHA and verification date recorded in the PR.

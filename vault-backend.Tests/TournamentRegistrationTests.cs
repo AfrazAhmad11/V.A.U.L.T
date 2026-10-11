@@ -141,7 +141,10 @@ public class TournamentRegistrationTests
         await using var db = store.Open();
         db.TournamentRegistrations.Add(new TournamentRegistration { TournamentId = 1, UserId = 2 });
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Equal(2067, Assert.IsType<SqliteException>(exception.InnerException).SqliteExtendedErrorCode);
+        if (UsePostgres)
+            Assert.Equal(Npgsql.PostgresErrorCodes.UniqueViolation, Assert.IsType<Npgsql.PostgresException>(exception.InnerException).SqlState);
+        else
+            Assert.Equal(2067, Assert.IsType<SqliteException>(exception.InnerException).SqliteExtendedErrorCode);
         Assert.Equal((1, 1, TournamentStatus.Open, 100m, 0), await store.Snapshot());
     }
 

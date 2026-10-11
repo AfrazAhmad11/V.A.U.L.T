@@ -58,7 +58,7 @@ public class MatchResultMigrationTests
         await using var postgres = UsePostgres ? await PostgresTestDatabase.Create(migrate: false) : null;
         await using var db = postgres?.Open() ?? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
         var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync(UsePostgres ? "" : "20261007225451_TournamentRegistrationIntegrity");
+        await migrator.MigrateAsync(UsePostgres ? "20261008231309_InitialPostgres" : "20261007225451_TournamentRegistrationIntegrity");
         await ExecuteSql(db, """
             INSERT INTO Users (UserId, Username, Email, PasswordHash, GameTag, City, Rank, Role, Bio, CreatedAt,
                                CampusChampionCount, IsInstitutionVerified)
@@ -154,7 +154,7 @@ public class MatchResultMigrationTests
         await using var postgres = UsePostgres ? await PostgresTestDatabase.Create(migrate: false) : null;
         await using var db = postgres?.Open() ?? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
         var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync(UsePostgres ? "" : "20261007225451_TournamentRegistrationIntegrity");
+        await migrator.MigrateAsync(UsePostgres ? "20261008231309_InitialPostgres" : "20261007225451_TournamentRegistrationIntegrity");
         await ExecuteSql(db, """
             INSERT INTO Users (UserId, Username, Email, PasswordHash, GameTag, City, Rank, Role, Bio, CreatedAt,
                                CampusChampionCount, IsInstitutionVerified)
@@ -200,7 +200,7 @@ public class MatchResultMigrationTests
         db.TournamentSettlements.Add(new() { TournamentId = 1, SettledAt = DateTime.UtcNow });
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         db.ChangeTracker.Clear();
-        await migrator.MigrateAsync(UsePostgres ? "" : "20261007225451_TournamentRegistrationIntegrity");
+        await migrator.MigrateAsync(UsePostgres ? "20261008231309_InitialPostgres" : "20261007225451_TournamentRegistrationIntegrity");
         await db.Database.MigrateAsync();
         Assert.Single(await db.TournamentSettlements.ToListAsync());
         Assert.Equal(3, await db.Matches.CountAsync());
