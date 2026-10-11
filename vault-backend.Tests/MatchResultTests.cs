@@ -15,7 +15,7 @@ using Xunit;
 
 namespace VaultBackend.Tests;
 
-public class MatchResultTests
+public partial class MatchResultTests
 {
     // Independent review reproduction P1-1: a completed semifinal is challenged
     // after the final already has a proposal. Upholding must recover without replay.
@@ -612,6 +612,8 @@ public class MatchResultTests
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
     [InlineData(3)]
     [InlineData(5)]
     [InlineData(6)]
@@ -796,7 +798,7 @@ public class MatchResultTests
         private readonly string? file;
         private readonly string connection;
         public RecordingHub Hub { get; } = new();
-        private Store(bool fileBacked)
+        public Store(bool fileBacked)
         {
             if (fileBacked)
             {

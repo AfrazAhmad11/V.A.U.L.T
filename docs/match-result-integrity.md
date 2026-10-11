@@ -180,3 +180,55 @@ The existing dependency advisories, bundle warning, best-effort notifications, e
 gameplay-start limitation, and unfunded prize configuration remain documented limits.
 PR #4 registration code and its tests are unchanged. Independent re-review is required;
 do not merge or deploy real-money functionality as part of this task.
+
+## Missing-feeder review blocker (reviewed head 70286a9)
+
+The additional P1 review found that discovering ancestors only through existing
+NextMatchId links omitted a missing feeder even when its winner already occupied
+the destination. Playable now discovers the expected tree from BracketId, previous
+Round and match numbers `2*n-1` / `2*n`, independently of those links. Each coordinate
+must identify exactly one distinct match. Both feeders must point to the destination;
+the incoming link count must be exactly two, including links from other brackets.
+Player1SourceMatchId and Player2SourceMatchId must identify the odd/even feeder
+respectively, and each occupied slot must contain that feeder's authoritative winner.
+
+Every ancestor is checked, including opening byes. Competitive feeders require
+Completed status, distinct participants and nonnegative, unequal authoritative scores
+agreeing with their winner. Existing scoreless one-participant opening byes remain
+valid; intermediate byes, unexpected opening sources/incoming links, duplicate
+coordinates and invalid round/number coordinates fail with MatchResultException 409.
+Legacy competitive results do not require newly introduced confirmation timestamps.
+
+All existing report, confirmation, rejection, conflicting-report, dispute filing and
+owner/Admin resolution paths call this guard inside Mutate's SQLite writer transaction.
+Both competitive finalization callers validate before reaching Finalize/Settle. There
+is no separate result/settlement controller path. Seeding, adjudication, advancement
+and accounting code are unchanged; no schema or migration change is needed.
+
+Permanent regression tests in MatchFeederTests.cs cover 24 corruption variants across
+seven controller paths (168 cases), both missing links on a populated proposed final
+(2 cases), and corrupt opening/intermediate ancestors in generated eight-player and
+five-player bye-containing trees (4 cases). The generated-bracket playthrough adds
+two- and four-player fields to the existing 3/5/6/7/8-player cases. Snapshot assertions
+compare every persisted column in matches, brackets, tournaments, disputes, wallets,
+transactions, settlements and users, including an unrelated existing payout. Rejection
+must preserve all state and emit no success notification.
+
+Against the reviewed service, all six explicit exploit/ancestor reproductions fail:
+removing either final feeder link commits a 50-unit TournamentSettlement; missing
+deeper links also bypass the guard, including a bye. Restore the fixed service and
+force a fresh build after this comparison (restoring file timestamps can otherwise
+reuse the vulnerable incremental-build DLL). The baseline was 151/151 passing.
+
+Final local verification for this follow-up:
+
+| Command | Result |
+| --- | --- |
+| dotnet build vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore --no-incremental | Passed, 0 errors |
+| dotnet test vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore | 327 passed, 0 failed/skipped; all 151 existing cases preserved, 176 added |
+| dotnet test vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-build --no-restore --filter FullyQualifiedName~Migration | 31 passed, 0 failed/skipped |
+| npm ci; npm run build (vault-frontend) | Passed; existing audit (18 vulnerabilities) and bundle-size warning unchanged |
+| git diff --check | Passed |
+
+The pushed head must also pass GitHub CI and receive independent re-review. Leave
+the P1 review thread unresolved until reviewer verification; do not merge or deploy.

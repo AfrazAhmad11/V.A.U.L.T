@@ -250,31 +250,69 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
     {
         if (match.Bracket.Tournament.Status != TournamentStatus.InProgress)
             throw Conflict("Tournament is not in progress.");
-        // Ancestor disputes must freeze descendants even if both slots were assigned
-        // before the upstream result was challenged.
-        var frontier = new List<int> { match.MatchId };
-        var seen = new HashSet<int>(frontier);
-        var descendants = new Dictionary<int, Match> { [match.MatchId] = match };
-        while (frontier.Count > 0)
+        // Coordinates define the expected tree; links are evidence to validate, never
+        // the means of discovering ancestors. Include foreign incoming links so extra
+        // or ambiguous slot owners cannot hide outside this bracket.
+        var bracketMatches = await db.Matches.Where(m => m.BracketId == match.BracketId).ToListAsync();
+        var ids = bracketMatches.Select(m => m.MatchId).ToList();
+        var incoming = (await db.Matches.Where(m => m.NextMatchId != null &&
+            ids.Contains(m.NextMatchId.Value)).ToListAsync()).ToLookup(m => m.NextMatchId!.Value);
+        var coordinates = bracketMatches.ToLookup(m => (m.Round, m.MatchNumber));
+        var pending = new Stack<Match>();
+        pending.Push(match);
+        var seen = new HashSet<int>();
+        while (pending.TryPop(out var target))
         {
-            var feeders = await db.Matches.Where(m => m.NextMatchId != null &&
-                frontier.Contains(m.NextMatchId.Value)).ToListAsync();
-            frontier = new();
-            foreach (var feeder in feeders)
+            if (!seen.Add(target.MatchId) || match.Bracket.TotalRounds is < 1 or > 31 || target.Round < 1 ||
+                target.Round > match.Bracket.TotalRounds || target.MatchNumber < 1 ||
+                target.MatchNumber > (1L << (match.Bracket.TotalRounds - target.Round)) ||
+                coordinates[(target.Round, target.MatchNumber)].Count() != 1)
+                throw Conflict("Invalid bracket feeder topology.");
+            if (target.Round == 1)
             {
-                if (!seen.Add(feeder.MatchId)) throw Conflict("Invalid bracket cycle.");
-                if (feeder.BracketId != match.BracketId || feeder.Status != MatchStatus.Completed)
+                if (incoming[target.MatchId].Any() || target.Player1SourceMatchId != null ||
+                    target.Player2SourceMatchId != null)
+                    throw Conflict("Opening match has unexpected feeder provenance.");
+                continue;
+            }
+            // Use long arithmetic so corrupt match numbers produce a defined 409.
+            var firstNumber = 2L * target.MatchNumber - 1;
+            if (firstNumber >= int.MaxValue)
+                throw Conflict("Invalid bracket feeder topology.");
+            var first = coordinates[(target.Round - 1, (int)firstNumber)].ToList();
+            var second = coordinates[(target.Round - 1, (int)firstNumber + 1)].ToList();
+            if (first.Count != 1 || second.Count != 1 || first[0].MatchId == second[0].MatchId)
+                throw Conflict("Expected bracket feeders are missing or duplicated.");
+            var feeder1 = first[0];
+            var feeder2 = second[0];
+            if (feeder1.NextMatchId != target.MatchId || feeder2.NextMatchId != target.MatchId ||
+                incoming[target.MatchId].Count() != 2 ||
+                target.Player1SourceMatchId != feeder1.MatchId || target.Player2SourceMatchId != feeder2.MatchId)
+                throw Conflict("Bracket feeder links or slot ownership are invalid.");
+            foreach (var (feeder, occupant) in new[] { (feeder1, target.Player1Id), (feeder2, target.Player2Id) })
+            {
+                if (feeder.Status != MatchStatus.Completed)
                     throw Conflict("An upstream result is unresolved. Downstream play is frozen.");
-                var target = descendants[feeder.NextMatchId!.Value];
-                var slot1 = feeder.MatchNumber % 2 == 1;
-                if (feeder.Round + 1 != target.Round || (feeder.MatchNumber + 1) / 2 != target.MatchNumber ||
-                    (slot1 ? target.Player1SourceMatchId : target.Player2SourceMatchId) != feeder.MatchId ||
-                    feeder.WinnerId == null || (slot1 ? target.Player1Id : target.Player2Id) != feeder.WinnerId)
+                if (!Authoritative(feeder) || occupant != feeder.WinnerId)
                     throw Conflict("Upstream slot provenance does not match the authoritative winner.");
-                descendants.Add(feeder.MatchId, feeder);
-                frontier.Add(feeder.MatchId);
+                pending.Push(feeder);
             }
         }
+    }
+
+    private static bool Authoritative(Match match)
+    {
+        if (match.WinnerId == null) return false;
+        // Generated opening byes have no scores or confirmation metadata. Preserve
+        // that representation, but never accept a fabricated intermediate-round bye.
+        if (match.Player1Id == null || match.Player2Id == null)
+            return match.Round == 1 && (match.Player1Id != null || match.Player2Id != null) &&
+                match.WinnerId == (match.Player1Id ?? match.Player2Id) &&
+                match.Player1Score == null && match.Player2Score == null;
+        return match.Player1Id != match.Player2Id &&
+            match.Player1Score is >= 0 && match.Player2Score is >= 0 &&
+            match.Player1Score != match.Player2Score &&
+            match.WinnerId == (match.Player1Score > match.Player2Score ? match.Player1Id : match.Player2Id);
     }
 
     private async Task<Dispute> OpenDispute(Match match, int userId, string reason, string? evidenceUrl = null)
