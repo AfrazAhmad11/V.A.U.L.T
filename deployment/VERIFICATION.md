@@ -59,9 +59,14 @@ dotnet ef database update --project vault-backend --context PostgresDbContext
 Remove-Item Env:VAULT_MIGRATION_CONNECTION
 ```
 
-In that project's SQL Editor, run `deployment/demo-database-guard.sql`, then
-`deployment/runtime-role.sql`. Both scripts can be reapplied to upgrade an existing
-synthetic PR #6 schema; grants are reset and the existing role password is preserved.
+Only after the final read-only check confirms none of the three migrations was
+previously applied, install the corrected baseline in `vault_app`. Then, in that
+project's SQL Editor, run `deployment/demo-database-guard.sql`, followed by
+`deployment/runtime-role.sql`. These scripts are repeatable for that corrected
+`vault_app` installation; grants are reset and the existing role password is preserved.
+They do not upgrade an existing PR #6 installation in another schema. If any original
+application migration was already applied, STOP before running the update command
+or either script and require a separate migration strategy.
 Set/change the role password privately. Guard validation failures are a stop signal;
 never erase or zero financial history to make the constraints pass. Keep `vault_app`
 out of exposed Data API schemas. Never use the owner credential at runtime.
