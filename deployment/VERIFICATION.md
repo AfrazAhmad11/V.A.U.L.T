@@ -1,8 +1,13 @@
-# PR #6 Integration Verification
+# PostgreSQL Staging Verification
 
 Integration date: 2026-10-12 (Asia/Karachi). Main integrated:
 `8b250e4ef341ad15dc345d894c9caf6f1ca8dc93`. Existing deployment branch retained:
 `chore/free-staging-deployment`. Nothing merged or deployed.
+
+The original PR #6 integration record below is supplemented by the October 12 schema
+collision correction based on merged main `c00a3859e81b27a4071d27c51a2c2cec71c1c576`.
+Historical hosting statements describe that original integration, not the current
+project state. This correction runs no live Supabase SQL and performs no deployment.
 
 ## Changes
 
@@ -75,7 +80,8 @@ See `FREE_STAGING.md` for exact Render/Vercel environment variables and plan set
 
 ## Test Evidence
 
-All 327 inherited backend cases remain included. The integrated suite contains:
+All 672 PR #6 backend cases remain included (including the 327 cases inherited by
+PR #6). The schema correction adds three regressions, so the current suite contains:
 
 | Suite | Cases |
 | --- | ---: |
@@ -89,9 +95,13 @@ All 327 inherited backend cases remain included. The integrated suite contains:
 | PostgreSQL upgrade/legacy migration matrix | 28 |
 | PostgreSQL deployment/concurrency/provider tests | 11 |
 | PostgreSQL restricted-role HTTP/TLS/SignalR scenario | 1 |
-| **Total** | **672** |
+| PostgreSQL protected-schema fresh-install regression | 1 |
+| PostgreSQL migration SQL and deployment-script isolation (no database needed) | 2 |
+| **Total** | **675** |
 
-PostgreSQL total: **332**, using real PostgreSQL 16.15, not SQLite or an EF fake.
+PostgreSQL integration total: **333**, using real PostgreSQL, not SQLite or an EF fake;
+the two SQL-generation/script checks are additional database-free tests. The original
+PR #6 local integration runtime was PostgreSQL 16.15.
 Fresh scoped connections participate in races. The PostgreSQL contracts reuse the
 same assertions as SQLite, with PostgreSQL triggers, identifiers and exception codes.
 No PostgreSQL acceptance cases may be skipped in CI. Fixtures create randomly named
@@ -123,6 +133,17 @@ The full CI result, head SHA and downloadable `backend-test-evidence/ci.trx` are
 in PR #6. A prior complete suite run is
 https://github.com/AfrazAhmad11/V.A.U.L.T/actions/runs/38180870512 .
 Always require a successful CI run for the final PR head, plus independent review.
+
+Schema-collision regression evidence: all **675 passed, 0 failed, 0 skipped** in
+[CI run 38287931051](https://github.com/AfrazAhmad11/V.A.U.L.T/actions/runs/38287931051)
+at `fc2e1545db7f10cf37c78d44d3084a6799e46fc6`. This verifies the code/test changes;
+subsequent documentation review corrections require their own successful final-head
+CI. Current head/results and review discussion are maintained on
+[PR #7](https://github.com/AfrazAhmad11/V.A.U.L.T/pull/7).
+The new local-only fixture verifies unchanged synthetic managed-schema objects,
+ownership/ACLs and sentinel data after migration and repeatable application setup,
+history only in `vault_app`, and restricted-role queries. It is not a hosted Supabase
+test or authorization to inspect managed secrets.
 
 ## Outstanding Findings and Deployment Gates
 
