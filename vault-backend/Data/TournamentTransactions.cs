@@ -15,7 +15,7 @@ public static class TournamentTransactions
             // shared by join, capacity edit, cancellation and bracket generation.
             if (db.Database.IsNpgsql())
                 await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT 1 FROM vault.\"Tournaments\" WHERE \"TournamentId\" = {tournamentId} FOR UPDATE");
+                    $"SELECT 1 FROM vault_app.\"Tournaments\" WHERE \"TournamentId\" = {tournamentId} FOR UPDATE");
             db.ChangeTracker.Clear();
             return transaction;
         }
@@ -42,9 +42,9 @@ public static class TournamentTransactions
         // Table is an internal constant; user IDs are parameters.
         if (table == "Wallets")
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM vault.\"Wallets\" WHERE \"UserId\" = {userId} FOR UPDATE");
+                $"SELECT 1 FROM vault_app.\"Wallets\" WHERE \"UserId\" = {userId} FOR UPDATE");
         else
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM vault.\"Users\" WHERE \"UserId\" = {userId} FOR UPDATE");
+                $"SELECT 1 FROM vault_app.\"Users\" WHERE \"UserId\" = {userId} FOR UPDATE");
     }
 }

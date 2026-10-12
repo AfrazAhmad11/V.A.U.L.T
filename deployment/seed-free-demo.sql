@@ -1,7 +1,7 @@
 -- Optional synthetic catalog only. No user emails/passwords or money are seeded.
 -- Create a demo account through the API first, then bind that account here manually.
 -- Replace the integer below with that account's UserId. Never use real personal data.
--- INSERT INTO vault."Tournaments"
+-- INSERT INTO vault_app."Tournaments"
 -- ("Title","GameTitle","GameTag","PrizePool","EntryFee","MaxSlots","FilledSlots",
 --  "City","Status","Rules","AccentColor","CreatedAt","IsVerifiedCafe","OrganizerId","StartsAt")
 -- VALUES ('Portfolio practice','Valorant','FPS',0,0,8,0,'Demo',0,

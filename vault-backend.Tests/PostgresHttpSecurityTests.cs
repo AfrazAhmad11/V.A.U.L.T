@@ -60,7 +60,7 @@ public sealed class PostgresHttpSecurityTests
             Assert.Equal(HttpStatusCode.InternalServerError, (await client.PostAsJsonAsync("/api/auth/register", payload)).StatusCode);
             Assert.False(await owner.Users.AnyAsync(u => u.Username == "attacker"));
             Assert.Equal(1, await owner.Wallets.CountAsync());
-            await owner.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_write ON vault.\"Wallets\"; DROP FUNCTION vault.fail_write()");
+            await owner.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_write ON vault_app.\"Wallets\"; DROP FUNCTION vault_app.fail_write()");
             Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/auth/register", payload)).StatusCode);
             owner.ChangeTracker.Clear();
             var player = await owner.Users.SingleAsync(u => u.Username == "attacker");
@@ -145,16 +145,16 @@ public sealed class PostgresHttpSecurityTests
             await using var runtime = new NpgsqlConnection(cs.ConnectionString);
             await runtime.OpenAsync();
             foreach (var sql in new[] {
-                "UPDATE vault.\"Users\" SET \"Role\"=2",
-                "UPDATE vault.\"Wallets\" SET \"Balance\"=1",
-                "UPDATE vault.\"Wallets\" SET \"VaultPoints\"=1",
-                "UPDATE vault.\"Tournaments\" SET \"PrizePool\"=1",
-                "UPDATE vault.\"Tournaments\" SET \"EntryFee\"=1",
-                "UPDATE vault.\"TournamentSettlements\" SET \"Amount\"=1",
-                $"INSERT INTO vault.\"Wallets\" (\"UserId\",\"Balance\",\"VaultPoints\",\"Currency\",\"CreatedAt\") VALUES ({player.UserId},1,0,'PKR',now())",
-                $"INSERT INTO vault.\"Transactions\" (\"WalletId\",\"Amount\",\"Type\",\"Description\",\"CreatedAt\") VALUES ({wallet.WalletId},1,0,'attack',now())",
-                "CREATE TABLE vault.attack (id int)",
-                "INSERT INTO vault.\"Users\" (\"Username\",\"Email\",\"PasswordHash\",\"GameTag\",\"City\",\"Rank\",\"Role\",\"Bio\",\"CreatedAt\",\"IsInstitutionVerified\",\"CampusChampionCount\") VALUES ('evil','evil@example.invalid','','','',3,2,'',now(),false,0)" })
+                "UPDATE vault_app.\"Users\" SET \"Role\"=2",
+                "UPDATE vault_app.\"Wallets\" SET \"Balance\"=1",
+                "UPDATE vault_app.\"Wallets\" SET \"VaultPoints\"=1",
+                "UPDATE vault_app.\"Tournaments\" SET \"PrizePool\"=1",
+                "UPDATE vault_app.\"Tournaments\" SET \"EntryFee\"=1",
+                "UPDATE vault_app.\"TournamentSettlements\" SET \"Amount\"=1",
+                $"INSERT INTO vault_app.\"Wallets\" (\"UserId\",\"Balance\",\"VaultPoints\",\"Currency\",\"CreatedAt\") VALUES ({player.UserId},1,0,'PKR',now())",
+                $"INSERT INTO vault_app.\"Transactions\" (\"WalletId\",\"Amount\",\"Type\",\"Description\",\"CreatedAt\") VALUES ({wallet.WalletId},1,0,'attack',now())",
+                "CREATE TABLE vault_app.attack (id int)",
+                "INSERT INTO vault_app.\"Users\" (\"Username\",\"Email\",\"PasswordHash\",\"GameTag\",\"City\",\"Rank\",\"Role\",\"Bio\",\"CreatedAt\",\"IsInstitutionVerified\",\"CampusChampionCount\") VALUES ('evil','evil@example.invalid','','','',3,2,'',now(),false,0)" })
             {
                 await using var command = new NpgsqlCommand(sql, runtime);
                 var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());

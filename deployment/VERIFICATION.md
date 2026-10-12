@@ -28,7 +28,7 @@ Integration date: 2026-10-12 (Asia/Karachi). Main integrated:
 
 SQLite migration files are unchanged. PostgreSQL applies these migrations in order:
 
-1. `20261008231309_InitialPostgres` (original PR #6 baseline, unchanged).
+1. `20261008231309_InitialPostgres` (PR #6 baseline; schema corrected to `vault_app`).
 2. `20261011220437_PostgresMatchIntegrity` (proposal/reporter/confirmation/rejection
    audit, dispute attribution, source-owned links, settlement table/key/FKs/indexes).
    Existing completed tournaments receive legacy markers without invented amounts;
@@ -36,7 +36,18 @@ SQLite migration files are unchanged. PostgreSQL applies these migrations in ord
 3. `20261011230000_PostgresActivateSafeLegacyFinals` (conservative data repair;
    unresolved, contradictory, ambiguous or already settled finals remain blocked).
 
-Use the dedicated synthetic Supabase Free project only. As the migration owner,
+All three PostgreSQL migration IDs and their ordering are preserved. Their schema
+references and history location now use `vault_app`; no rename migration is added.
+The October 12 deployment operator record lists all three as Pending and records
+`42501` on history-table creation before the first migration applied. This historical
+record is not a fresh database-state attestation. See the baseline correction section
+in `FREE_STAGING.md`: a final read-only check is required before deployment, and any
+evidence of applied application migrations is a STOP condition requiring a separate
+strategy. Never inspect secrets, alter permissions, rename, or drop Supabase's managed
+`vault` schema. No live SQL or deployment is part of this schema-collision fix.
+
+For a separately authorized deployment, use the dedicated synthetic Supabase Free
+project only. As the migration owner,
 from repository root with `VAULT_MIGRATION_CONNECTION` set privately to the exact
 session-pooler owner connection using `SSL Mode=VerifyFull`:
 
@@ -52,7 +63,7 @@ In that project's SQL Editor, run `deployment/demo-database-guard.sql`, then
 `deployment/runtime-role.sql`. Both scripts can be reapplied to upgrade an existing
 synthetic PR #6 schema; grants are reset and the existing role password is preserved.
 Set/change the role password privately. Guard validation failures are a stop signal;
-never erase or zero financial history to make the constraints pass. Keep `vault`
+never erase or zero financial history to make the constraints pass. Keep `vault_app`
 out of exposed Data API schemas. Never use the owner credential at runtime.
 Privately promote a fictional organizer using the owner identity, never signup.
 See `FREE_STAGING.md` for exact Render/Vercel environment variables and plan settings.

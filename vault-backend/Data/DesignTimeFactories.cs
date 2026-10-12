@@ -17,5 +17,5 @@ public sealed class PostgresDesignTimeFactory : IDesignTimeDbContextFactory<Post
         new DbContextOptionsBuilder<PostgresDbContext>()
             .UseNpgsql(Environment.GetEnvironmentVariable("VAULT_MIGRATION_CONNECTION")
                 ?? "Host=localhost;Database=vault_design_only;Username=postgres",
-                pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault")).Options);
+                pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault_app")).Options);
 }

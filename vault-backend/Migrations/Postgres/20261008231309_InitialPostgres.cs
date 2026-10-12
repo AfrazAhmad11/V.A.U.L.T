@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -13,11 +13,11 @@ namespace VaultBackend.Migrations.Postgres
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "vault");
+                name: "vault_app");
 
             migrationBuilder.CreateTable(
                 name: "Users",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     UserId = table.Column<int>(type: "integer", nullable: false)
@@ -42,7 +42,7 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateTable(
                 name: "Tournaments",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     TournamentId = table.Column<int>(type: "integer", nullable: false)
@@ -70,7 +70,7 @@ namespace VaultBackend.Migrations.Postgres
                     table.ForeignKey(
                         name: "FK_Tournaments_Users_OrganizerId",
                         column: x => x.OrganizerId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
@@ -78,7 +78,7 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateTable(
                 name: "Wallets",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     WalletId = table.Column<int>(type: "integer", nullable: false)
@@ -96,7 +96,7 @@ namespace VaultBackend.Migrations.Postgres
                     table.ForeignKey(
                         name: "FK_Wallets_Users_UserId",
                         column: x => x.UserId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Cascade);
@@ -104,7 +104,7 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateTable(
                 name: "Brackets",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     BracketId = table.Column<int>(type: "integer", nullable: false)
@@ -119,7 +119,7 @@ namespace VaultBackend.Migrations.Postgres
                     table.ForeignKey(
                         name: "FK_Brackets_Tournaments_TournamentId",
                         column: x => x.TournamentId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Tournaments",
                         principalColumn: "TournamentId",
                         onDelete: ReferentialAction.Cascade);
@@ -127,7 +127,7 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateTable(
                 name: "TournamentRegistrations",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     RegistrationId = table.Column<int>(type: "integer", nullable: false)
@@ -143,14 +143,14 @@ namespace VaultBackend.Migrations.Postgres
                     table.ForeignKey(
                         name: "FK_TournamentRegistrations_Tournaments_TournamentId",
                         column: x => x.TournamentId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Tournaments",
                         principalColumn: "TournamentId",
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_TournamentRegistrations_Users_UserId",
                         column: x => x.UserId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
@@ -158,7 +158,7 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateTable(
                 name: "Transactions",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     TransactionId = table.Column<int>(type: "integer", nullable: false)
@@ -175,7 +175,7 @@ namespace VaultBackend.Migrations.Postgres
                     table.ForeignKey(
                         name: "FK_Transactions_Wallets_WalletId",
                         column: x => x.WalletId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Wallets",
                         principalColumn: "WalletId",
                         onDelete: ReferentialAction.Cascade);
@@ -183,7 +183,7 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateTable(
                 name: "Matches",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     MatchId = table.Column<int>(type: "integer", nullable: false)
@@ -205,35 +205,35 @@ namespace VaultBackend.Migrations.Postgres
                     table.ForeignKey(
                         name: "FK_Matches_Brackets_BracketId",
                         column: x => x.BracketId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Brackets",
                         principalColumn: "BracketId",
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_Matches_Matches_NextMatchId",
                         column: x => x.NextMatchId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Matches",
                         principalColumn: "MatchId",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_Matches_Users_Player1Id",
                         column: x => x.Player1Id,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_Matches_Users_Player2Id",
                         column: x => x.Player2Id,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_Matches_Users_WinnerId",
                         column: x => x.WinnerId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
@@ -241,7 +241,7 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateTable(
                 name: "Disputes",
-                schema: "vault",
+                schema: "vault_app",
                 columns: table => new
                 {
                     DisputeId = table.Column<int>(type: "integer", nullable: false)
@@ -261,14 +261,14 @@ namespace VaultBackend.Migrations.Postgres
                     table.ForeignKey(
                         name: "FK_Disputes_Matches_MatchId",
                         column: x => x.MatchId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Matches",
                         principalColumn: "MatchId",
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_Disputes_Users_FiledByUserId",
                         column: x => x.FiledByUserId,
-                        principalSchema: "vault",
+                        principalSchema: "vault_app",
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
@@ -276,94 +276,94 @@ namespace VaultBackend.Migrations.Postgres
 
             migrationBuilder.CreateIndex(
                 name: "IX_Brackets_TournamentId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Brackets",
                 column: "TournamentId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Disputes_FiledByUserId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Disputes",
                 column: "FiledByUserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Disputes_MatchId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Disputes",
                 column: "MatchId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Matches_BracketId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Matches",
                 column: "BracketId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Matches_NextMatchId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Matches",
                 column: "NextMatchId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Matches_Player1Id",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Matches",
                 column: "Player1Id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Matches_Player2Id",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Matches",
                 column: "Player2Id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Matches_WinnerId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Matches",
                 column: "WinnerId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_TournamentRegistrations_TournamentId_UserId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "TournamentRegistrations",
                 columns: new[] { "TournamentId", "UserId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_TournamentRegistrations_UserId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "TournamentRegistrations",
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Tournaments_OrganizerId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Tournaments",
                 column: "OrganizerId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Transactions_WalletId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Transactions",
                 column: "WalletId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Users_Email",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Users",
                 column: "Email",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Users_Username",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Users",
                 column: "Username",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Wallets_UserId",
-                schema: "vault",
+                schema: "vault_app",
                 table: "Wallets",
                 column: "UserId",
                 unique: true);
@@ -374,35 +374,35 @@ namespace VaultBackend.Migrations.Postgres
         {
             migrationBuilder.DropTable(
                 name: "Disputes",
-                schema: "vault");
+                schema: "vault_app");
 
             migrationBuilder.DropTable(
                 name: "TournamentRegistrations",
-                schema: "vault");
+                schema: "vault_app");
 
             migrationBuilder.DropTable(
                 name: "Transactions",
-                schema: "vault");
+                schema: "vault_app");
 
             migrationBuilder.DropTable(
                 name: "Matches",
-                schema: "vault");
+                schema: "vault_app");
 
             migrationBuilder.DropTable(
                 name: "Wallets",
-                schema: "vault");
+                schema: "vault_app");
 
             migrationBuilder.DropTable(
                 name: "Brackets",
-                schema: "vault");
+                schema: "vault_app");
 
             migrationBuilder.DropTable(
                 name: "Tournaments",
-                schema: "vault");
+                schema: "vault_app");
 
             migrationBuilder.DropTable(
                 name: "Users",
-                schema: "vault");
+                schema: "vault_app");
         }
     }
 }

@@ -40,7 +40,7 @@ if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
         builder.Configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Database connection is required."), publicDemo);
     builder.Services.AddDbContext<PostgresDbContext>((services, options) => options
-        .UseNpgsql(connection, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault"))
+        .UseNpgsql(connection, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault_app"))
         .AddInterceptors(services.GetRequiredService<PublicDemoSaveGuard>()));
     builder.Services.AddScoped<AppDbContext>(services => services.GetRequiredService<PostgresDbContext>());
 }
