@@ -148,7 +148,7 @@ public partial class MatchResultTests
         {
             await using var command = connection.CreateCommand();
             command.CommandText = db.Database.IsNpgsql()
-                ? $"SELECT * FROM vault.\"{table}\" ORDER BY 1"
+                ? $"SELECT * FROM vault_app.\"{table}\" ORDER BY 1"
                 : $"SELECT * FROM {table} ORDER BY 1";
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync())

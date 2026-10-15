@@ -116,7 +116,7 @@ public class MatchResultMigrationTests
             _ => "SELECT 1"
         };
         if (UsePostgres) await db.Database.ExecuteSqlRawAsync("""
-            SELECT setval(pg_get_serial_sequence('vault."Matches"', 'MatchId'), 3);
+            SELECT setval(pg_get_serial_sequence('vault_app."Matches"', 'MatchId'), 3);
             """);
         await ExecuteSql(db, sql);
         await db.Database.MigrateAsync();

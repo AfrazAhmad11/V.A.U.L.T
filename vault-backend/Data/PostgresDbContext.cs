@@ -23,7 +23,7 @@ public sealed class PostgresDbContext(DbContextOptions<PostgresDbContext> option
     {
         base.OnModelCreating(modelBuilder);
         // Never expose password hashes/ledger tables through Supabase's public Data API.
-        modelBuilder.HasDefaultSchema("vault");
+        modelBuilder.HasDefaultSchema("vault_app");
         modelBuilder.Entity<Wallet>().Property<uint>("xmin").IsRowVersion();
     }
 }

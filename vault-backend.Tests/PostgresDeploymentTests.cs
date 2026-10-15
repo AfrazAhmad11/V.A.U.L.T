@@ -31,12 +31,12 @@ public class PostgresDeploymentTests
         await db.Database.ExecuteSqlRawAsync(sql);
         await db.Database.ExecuteSqlRawAsync(sql); // Upgrading demo guards is repeatable.
         var error = await Assert.ThrowsAsync<PostgresException>(() =>
-            db.Database.ExecuteSqlRawAsync("""UPDATE vault."Wallets" SET "Balance" = 1 WHERE "UserId" = 2"""));
+            db.Database.ExecuteSqlRawAsync("""UPDATE vault_app."Wallets" SET "Balance" = 1 WHERE "UserId" = 2"""));
         Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
         await Assert.ThrowsAsync<PostgresException>(() =>
-            db.Database.ExecuteSqlRawAsync("""UPDATE vault."Tournaments" SET "PrizePool" = 1"""));
+            db.Database.ExecuteSqlRawAsync("""UPDATE vault_app."Tournaments" SET "PrizePool" = 1"""));
         await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync("""
-            INSERT INTO vault."Transactions" ("WalletId","Amount","Type","Description","CreatedAt")
+            INSERT INTO vault_app."Transactions" ("WalletId","Amount","Type","Description","CreatedAt")
             VALUES (1,0,3,'blocked',now())
             """));
         Assert.Equal(201, await store.Join(2));
@@ -131,10 +131,10 @@ public class PostgresDeploymentTests
         await using var store = await PgStore.Create(fee: 25m);
         await using (var db = store.Open())
             await db.Database.ExecuteSqlRawAsync("""
-                CREATE FUNCTION vault.reject_registration() RETURNS trigger LANGUAGE plpgsql AS
+                CREATE FUNCTION vault_app.reject_registration() RETURNS trigger LANGUAGE plpgsql AS
                 $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$;
-                CREATE TRIGGER reject_registration BEFORE INSERT ON vault."TournamentRegistrations"
-                FOR EACH ROW EXECUTE FUNCTION vault.reject_registration();
+                CREATE TRIGGER reject_registration BEFORE INSERT ON vault_app."TournamentRegistrations"
+                FOR EACH ROW EXECUTE FUNCTION vault_app.reject_registration();
                 """);
         await Assert.ThrowsAsync<DbUpdateException>(() => store.Join(2));
         await using var read = store.Open();
@@ -210,10 +210,10 @@ public class PostgresDeploymentTests
         await store.Join(3);
         await using var db = store.Open();
         await db.Database.ExecuteSqlRawAsync("""
-            CREATE FUNCTION vault.reject_start() RETURNS trigger LANGUAGE plpgsql AS
+            CREATE FUNCTION vault_app.reject_start() RETURNS trigger LANGUAGE plpgsql AS
             $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$;
-            CREATE TRIGGER reject_start BEFORE UPDATE ON vault."Tournaments"
-            FOR EACH ROW EXECUTE FUNCTION vault.reject_start();
+            CREATE TRIGGER reject_start BEFORE UPDATE ON vault_app."Tournaments"
+            FOR EACH ROW EXECUTE FUNCTION vault_app.reject_start();
             """);
         await Assert.ThrowsAsync<DbUpdateException>(
             () => new BracketService(db).GenerateSingleEliminationBracket(1));
@@ -231,7 +231,7 @@ public class PostgresDeploymentTests
         {
             var cs = new NpgsqlConnectionStringBuilder(admin) { Database = database, Pooling = false };
             return new(new DbContextOptionsBuilder<PostgresDbContext>().UseNpgsql(cs.ConnectionString,
-                pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault")).Options);
+                pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault_app")).Options);
         }
 
         public static async Task<PgStore> Create(decimal fee = 0, int capacity = 8, decimal balance = 100)

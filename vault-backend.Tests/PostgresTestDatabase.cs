@@ -19,7 +19,7 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
         ?? throw new InvalidOperationException("The complete suite requires VAULT_TEST_POSTGRES pointing at a disposable local PostgreSQL server.");
     public string ConnectionString => new NpgsqlConnectionStringBuilder(admin) { Database = database, Pooling = false }.ConnectionString;
     public PostgresDbContext Open() => new(new DbContextOptionsBuilder<PostgresDbContext>()
-        .UseNpgsql(ConnectionString, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault")).Options);
+        .UseNpgsql(ConnectionString, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault_app")).Options);
     public static async Task<PostgresTestDatabase> Create(bool migrate = true)
     {
         var store = new PostgresTestDatabase();
@@ -43,19 +43,19 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
     {
         sql = System.Text.RegularExpressions.Regex.Replace(sql, @"\b[A-Z][a-z][A-Za-z0-9]*\b", m => $"\"{m.Value}\"");
         foreach (var table in new[] { "Matches", "Brackets", "Tournaments", "Disputes", "TournamentSettlements", "Users", "Wallets", "Transactions", "TournamentRegistrations" })
-            sql = sql.Replace($"\"{table}\"", $"vault.\"{table}\"");
+            sql = sql.Replace($"\"{table}\"", $"vault_app.\"{table}\"");
         return sql;
     }
     public static string FailureTrigger(string table, string operation) => $"""
-        CREATE FUNCTION vault.fail_write() RETURNS trigger LANGUAGE plpgsql AS
+        CREATE FUNCTION vault_app.fail_write() RETURNS trigger LANGUAGE plpgsql AS
         $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$;
-        CREATE TRIGGER fail_write BEFORE {operation} ON vault."{table}"
-        FOR EACH ROW EXECUTE FUNCTION vault.fail_write();
+        CREATE TRIGGER fail_write BEFORE {operation} ON vault_app."{table}"
+        FOR EACH ROW EXECUTE FUNCTION vault_app.fail_write();
         """;
     public async ValueTask DisposeAsync()
     {
         await using var db = Open();
-        await db.Database.ExecuteSqlRawAsync("DROP SCHEMA IF EXISTS vault CASCADE");
+        await db.Database.ExecuteSqlRawAsync("DROP SCHEMA IF EXISTS vault_app CASCADE");
         available.Add(database);
     }
     public static async Task Cleanup()

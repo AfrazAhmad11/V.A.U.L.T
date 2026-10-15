@@ -885,10 +885,10 @@ public partial class MatchResultTests
                 await db.SaveChangesAsync();
             }
             if (usePostgres) await db.Database.ExecuteSqlRawAsync("""
-                SELECT setval(pg_get_serial_sequence('vault."Matches"', 'MatchId'), (SELECT MAX("MatchId") FROM vault."Matches"));
-                SELECT setval(pg_get_serial_sequence('vault."Brackets"', 'BracketId'), 1);
-                SELECT setval(pg_get_serial_sequence('vault."Tournaments"', 'TournamentId'), 1);
-                SELECT setval(pg_get_serial_sequence('vault."Users"', 'UserId'), 6);
+                SELECT setval(pg_get_serial_sequence('vault_app."Matches"', 'MatchId'), (SELECT MAX("MatchId") FROM vault_app."Matches"));
+                SELECT setval(pg_get_serial_sequence('vault_app."Brackets"', 'BracketId'), 1);
+                SELECT setval(pg_get_serial_sequence('vault_app."Tournaments"', 'TournamentId'), 1);
+                SELECT setval(pg_get_serial_sequence('vault_app."Users"', 'UserId'), 6);
                 """);
             return store;
         }

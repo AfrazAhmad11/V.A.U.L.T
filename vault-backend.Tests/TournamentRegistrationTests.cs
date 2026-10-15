@@ -485,8 +485,8 @@ public class TournamentRegistrationTests
                 EntryFee = fee, Status = status, TargetInstitution = institution });
             await db.SaveChangesAsync();
             if (usePostgres) await db.Database.ExecuteSqlRawAsync("""
-                SELECT setval(pg_get_serial_sequence('vault."Tournaments"', 'TournamentId'), 1);
-                SELECT setval(pg_get_serial_sequence('vault."Users"', 'UserId'), 6);
+                SELECT setval(pg_get_serial_sequence('vault_app."Tournaments"', 'TournamentId'), 1);
+                SELECT setval(pg_get_serial_sequence('vault_app."Users"', 'UserId'), 6);
                 """);
             return store;
         }

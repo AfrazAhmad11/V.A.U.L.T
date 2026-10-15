@@ -31,8 +31,8 @@ paid workspace/account is not an acceptable target for this guide.
 - PostgreSQL uses a separate PostgresDbContext and migration history, numeric(18,2),
   timestamptz, and wallet xmin concurrency (covering VP-only changes too). Values
   that would be rounded, or timestamps without a timezone, are rejected before save.
-- Tables live in the private vault schema. The migration owner and runtime login
-  are separate. Supabase anon/authenticated roles get no access to vault.
+- Tables live in the private vault_app schema. The migration owner and runtime login
+  are separate. Supabase anon/authenticated roles get no access to vault_app.
 - CORS allows one exact frontend origin with credentials for SignalR negotiation.
   JWT keys stay in environment configuration and survive container restarts.
 - The original hardcoded API/hub/checkout frontend origins are configurable.
@@ -161,16 +161,16 @@ No Supabase frontend API key is needed. Keep all local env files untracked.
    Set a strong database password privately. If asked for payment details, STOP.
 2. Connect -> Session pooler: record host, port, project suffix and owner login privately.
    Do not copy these values into a tracked file or this PR.
-3. Apply PostgreSQL migrations locally as described below. This creates only vault schema
+3. Apply PostgreSQL migrations locally as described below. This creates only vault_app schema
    application tables; it does not replay SQLite migrations or copy any SQLite data.
 4. SQL Editor: run deployment/demo-database-guard.sql against that new project.
    If constraints fail, STOP and investigate; do not delete/zero existing financial data.
 5. SQL Editor: run deployment/runtime-role.sql once. Privately set that login's password
    with ALTER ROLE vault_demo PASSWORD '...'; do not save/share the password-containing
    query as a reusable SQL snippet. Set the runtime pooler username to vault_demo.PROJECT_REF.
-6. Project settings -> API/Data API: keep vault out of Exposed schemas. Disable Data API
-   entirely if not needed. Never expose vault merely to make the .NET connection work.
-7. Confirm anon/authenticated have no vault privileges and the runtime role cannot write
+6. Project settings -> API/Data API: keep vault_app out of Exposed schemas. Disable Data API
+   entirely if not needed. Never expose vault_app merely to make the .NET connection work.
+7. Confirm anon/authenticated have no vault_app privileges and the runtime role cannot write
    money or perform DDL. Never use postgres/service_role as the Render runtime identity.
 8. Do not enable PITR, paid backups, compute upgrades, paid branching, or the IPv4 add-on.
    Manual synthetic-data export/recreation is acceptable; no production data belongs here.
@@ -212,9 +212,43 @@ No Supabase frontend API key is needed. Keep all local env files untracked.
 ## PostgreSQL Migrations
 
 SQLite uses AppDbContext and its existing Migrations directory. PostgreSQL uses
-PostgresDbContext and Migrations/Postgres with history in vault.__EFMigrationsHistory.
+PostgresDbContext and Migrations/Postgres with history in vault_app.__EFMigrationsHistory.
+Supabase's `vault` schema belongs to its managed secrets infrastructure. Never access,
+modify, rename, drop, or change privileges on that schema to install this application.
+Only `vault_app` is application-owned; a `vault` schema existing is not evidence of an
+application installation.
 Do NOT run an AppDbContext migration command against PostgreSQL. Do NOT use EnsureCreated
 on a hosted database or copy the SQLite history table to trick EF into skipping migrations.
+
+### Unapplied staging baseline correction (2026-10-12)
+
+The deployment operator's October 12 Supabase deployment record reports all three
+migration IDs as `(Pending)` from a successful database-connected
+`dotnet ef migrations list --project vault-backend --context PostgresDbContext --no-build`.
+
+- `20261008231309_InitialPostgres`
+- `20261011220437_PostgresMatchIntegrity`
+- `20261011230000_PostgresActivateSafeLegacyFinals`
+
+The subsequent update failed with `42501` creating the old schema's migration-history
+table, before the first migration applied. No successful retry was reported. This is
+historical evidence for the intended staging project, not a fresh post-failure state
+attestation or evidence about any other database.
+
+The unapplied PostgreSQL baseline and its two follow-up migrations are corrected in
+place to use `vault_app`, retaining their IDs, order and domain operations. There is
+no schema-rename migration or data transfer from the managed schema. SQLite migration
+files and history are unchanged.
+
+Before a separately authorized deployment, obtain a final read-only check of the
+intended project's application migration history and application objects. Confirm
+the target project and that none of the three migration IDs has applied; do not
+query managed secrets or alter the managed schema. A pending list from the new
+`vault_app` history location alone does not prove an old application installation
+is absent. **STOP on any evidence of an applied application migration, unexpected
+application objects, or uncertain state** and plan a separate migration strategy.
+Do not reuse this baseline correction for an already migrated environment. This
+fix does not authorize live SQL, migration execution, or deployment.
 
 From a reviewed checkout at repository root:
 
@@ -240,7 +274,8 @@ dotnet ef migrations add CHANGE_NAME --project vault-backend --context AppDbCont
 dotnet ef migrations add CHANGE_NAME --project vault-backend --context PostgresDbContext --output-dir Migrations/Postgres
 ```
 
-Never edit a deployed initial migration to absorb later changes. PostgreSQL now applies
+Never edit a deployed initial migration to absorb later changes. The exception above
+is limited to the verified unapplied staging baseline. PostgreSQL applies
 InitialPostgres, PostgresMatchIntegrity, then PostgresActivateSafeLegacyFinals. The
 SQLite migration files remain intact. Legacy results are retained, completed tournaments
 receive settlement markers, and only safe feeder links and pending finals are backfilled.
@@ -297,7 +332,7 @@ privileges and intentionally drops only its randomly named test databases.
 - [ ] Backend/frontend tests and Docker CI succeed; no skipped PostgreSQL acceptance tests.
 - [ ] Free/no-card plan summaries checked on all three providers; no paid resources/add-ons.
 - [ ] Dedicated synthetic Supabase schema migrated using owner identity.
-- [ ] Demo database constraints installed; runtime role tested; vault not Data API exposed.
+- [ ] Demo database constraints installed; runtime role tested; vault_app not Data API exposed.
 - [ ] Render runtime contains no owner password, Stripe key, or enabled mock flag.
 - [ ] Fresh JWT key configured; exact CORS origin and Vite backend URL agree.
 - [ ] Only protected/reviewed main triggers Git-based hosting deployments.
