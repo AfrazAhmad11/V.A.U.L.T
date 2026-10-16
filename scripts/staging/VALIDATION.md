@@ -27,8 +27,6 @@ No live Supabase connection, hosting provisioning, deployment or merge was perfo
 - Docker daemon was unavailable. A local EDB PostgreSQL binary archive was used
   outside the checkout; no paid or hosted database was needed.
 
-## Security review (implementation self-review)
-
 ## Final P2 fixes — 2026-10-17
 
 Reviewed starting head: `0def9fff355b77b2f77c8b2e99480a5b857e3a77`.
