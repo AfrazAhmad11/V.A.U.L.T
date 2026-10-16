@@ -211,6 +211,83 @@ No Supabase frontend API key is needed. Keep all local env files untracked.
 
 ## PostgreSQL Migrations
 
+### Windows staging assistant (preferred)
+
+After this PR is reviewed and merged, use a clean checkout of the latest reviewed
+`main`. Install **PowerShell 7.4+** (`pwsh`) and the .NET 8 SDK. Windows PowerShell
+5.1 is not supported: the existing Npgsql 8 driver needs .NET 8 or newer.
+
+1. In Supabase Connect, choose **Session pooler**, port **5432**, database
+   **postgres**. Have the exact project reference and hostname ready. Obtain and
+   review the endpoint's CA PEM from Supabase; keep it outside this checkout.
+2. In `pwsh`, from the repository root, run:
+
+   ```powershell
+   git pull --ff-only origin main
+   dotnet build vault-backend --configuration Release
+   pwsh -NoProfile -File scripts/staging/staging.ps1 setup
+   pwsh -NoProfile -File scripts/staging/staging.ps1 preflight
+   ```
+
+   Setup asks for the full approved main SHA, exact target, CA path and two hidden
+   password prompts. Choose a distinct runtime password of at least 20 characters.
+   It saves current-user Windows DPAPI credentials and the CA under
+   `%LOCALAPPDATA%\VAULT\staging`, with access limited to your Windows identity.
+   Repeating setup replaces the configuration; it never changes the database.
+   No passwords or connection strings belong in commands, environment variables,
+   screenshots, Git, Render owner settings or Vercel settings.
+3. Read the PASS/FAIL report. PASS requires a real authenticated `VerifyFull`
+   connection and fresh catalog checks: all three migrations must be pending,
+   `vault_app` must be absent, and no old application objects/history or runtime
+   role may exist. Any existing/partial state blocks this fresh installation.
+4. Only when separately authorizing installation, run:
+
+   ```powershell
+   pwsh -NoProfile -File scripts/staging/staging.ps1 apply
+   pwsh -NoProfile -File scripts/staging/staging.ps1 verify
+   ```
+
+   Apply requires typing `INSTALL STAGING YOUR_PROJECT_REF`. It revalidates the
+   approved main and current state after confirmation, takes an installation lock,
+   then applies the checked-in PostgreSQL SQL, `demo-database-guard.sql`, and
+   `runtime-role.sql`, in that order, in one transaction. It sets the runtime
+   password privately and checks financial guards, effective grants and managed
+   `vault` metadata before commit. Post-commit verification authenticates with the
+   runtime identity and checks denied operations using EXPLAIN without ANALYZE.
+   Verify is repeatable and read-only. Apply deliberately refuses a second install.
+5. Configure hosting manually using **only** `vault_demo.PROJECT_REF` and its
+   password. The assistant does not export connection strings or configure hosting.
+   Never copy the migration-owner credential into Render or Vercel.
+
+If any action fails, provider details are suppressed to avoid leaking secrets.
+Correct the indicated phase (checkout/target/certificate/authentication/state).
+After an apply error, **do not retry writes**: a lost commit response can mean the
+transaction committed. Run `verify` and `preflight` to read current state. All
+three applied with valid guards/grants indicates an installed database; an
+existing schema/role, partial history, or unknown state needs a separately reviewed
+recovery plan. Never drop/reset objects, remove history or weaken TLS to proceed.
+
+To rotate local owner credentials after changing them privately in Supabase, rerun
+`setup`. To rotate the runtime password on an installed database, authorize that
+change separately in Supabase, update the runtime hosting secret manually, then
+rerun setup with the new password and verify. Setup never rotates server passwords.
+To remove local credentials, configuration and the assistant's CA copy:
+
+```powershell
+pwsh -NoProfile -File scripts/staging/staging.ps1 clear-credentials
+```
+
+This does not revoke database passwords or remove your original CA file. DPAPI
+protects at rest against other accounts; processes running as your Windows account
+can decrypt it. Avoid shell transcription/debug tracing during secret operations.
+Re-review and repeat setup when approved main or the CA changes. Network access to
+GitHub is required to attest latest main; offline/stale checkouts fail closed. The
+operator must confirm GitHub review/branch-protection approval and the intended
+Free project: a Git commit or database connection cannot attest dashboard billing,
+Data API exposure or the human approval policy.
+
+See [assistant tests and security boundaries](scripts/staging/README.md).
+
 SQLite uses AppDbContext and its existing Migrations directory. PostgreSQL uses
 PostgresDbContext and Migrations/Postgres with history in vault_app.__EFMigrationsHistory.
 Supabase's `vault` schema belongs to its managed secrets infrastructure. Never access,
@@ -250,22 +327,10 @@ application objects, or uncertain state** and plan a separate migration strategy
 Do not reuse this baseline correction for an already migrated environment. This
 fix does not authorize live SQL, migration execution, or deployment.
 
-From a reviewed checkout at repository root:
-
-```powershell
-dotnet tool restore
-# Set VAULT_MIGRATION_CONNECTION privately for this process first.
-dotnet ef migrations script --idempotent --project vault-backend --context PostgresDbContext --output "$env:TEMP/vault-postgres-review.sql"
-# Inspect the generated script and confirm the target is the dedicated empty demo.
-dotnet ef database update --project vault-backend --context PostgresDbContext
-Remove-Item Env:VAULT_MIGRATION_CONNECTION
-```
-
-Use a local secure secret prompt/secret manager to populate the variable. Never put the
-owner password on a command line, in shell history, a screenshot, or a committed script.
-The generated SQL contains schema, not credentials; inspect it before use. Apply the
-demo guard and runtime role scripts next. Use one migration operator; migrations are
-not part of every cold start. The app role cannot create/alter tables.
+Use the Windows assistant above for staging installation. The checked-in migration
+SQL is generated from the reviewed PostgresDbContext only; do not substitute a local
+EF migration listing for authenticated state checks. Use one migration operator;
+migrations are not part of every cold start. The app role cannot create/alter tables.
 
 Future domain model changes must generate **both** provider migrations:
 

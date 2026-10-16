@@ -1,0 +1,2 @@
+# Preserve EF-generated SQL verbatim; its output includes blank trailing lines.
+scripts/staging/migrations.sql whitespace=-blank-at-eol,-blank-at-eof
