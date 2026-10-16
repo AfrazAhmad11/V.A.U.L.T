@@ -43,6 +43,30 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet restore ../vault-backend.Tests/vault-backend.Tests.csproj
       - run: dotnet build --configuration Release --no-restore
+      - name: Verify staging driver provenance and cache rejection
+        working-directory: .
+        shell: pwsh
+        run: ./scripts/staging/driver-tests.ps1
+      - name: Test staging assistant against disposable local PostgreSQL
+        working-directory: .
+        shell: pwsh
+        run: |
+          # Separate DNS-only certificate makes the hostname rejection deterministic.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' -keyout "$env:RUNNER_TEMP/staging.key" -out "$env:RUNNER_TEMP/staging.crt"
+          $pgid = '${{ job.services.postgres.id }}'
+          docker cp "$env:RUNNER_TEMP/staging.key" "${pgid}:/tmp/staging.key"
+          docker cp "$env:RUNNER_TEMP/staging.crt" "${pgid}:/tmp/staging.crt"
+          docker exec -u root $pgid sh -c 'cp /tmp/staging.key /tmp/staging.crt /var/lib/postgresql/data/; chown postgres:postgres /var/lib/postgresql/data/staging.*; chmod 600 /var/lib/postgresql/data/staging.key'
+          docker exec $pgid psql -U postgres -c "ALTER SYSTEM SET ssl_cert_file = 'staging.crt'"
+          docker exec $pgid psql -U postgres -c "ALTER SYSTEM SET ssl_key_file = 'staging.key'"
+          docker exec $pgid psql -U postgres -c 'SELECT pg_reload_conf()'
+          Start-Sleep -Seconds 1
+          ./scripts/staging/tests.ps1 -Certificate "$env:RUNNER_TEMP/staging.crt" -Port 5432 -Password (ConvertTo-SecureString 'ci-disposable-only' -AsPlainText -Force)
+          # Restore the original certificate for the existing backend acceptance suite.
+          docker exec $pgid psql -U postgres -c "ALTER SYSTEM RESET ssl_cert_file"
+          docker exec $pgid psql -U postgres -c "ALTER SYSTEM RESET ssl_key_file"
+          docker exec $pgid psql -U postgres -c 'SELECT pg_reload_conf()'
+          Start-Sleep -Seconds 1
       - run: dotnet test ../vault-backend.Tests/vault-backend.Tests.csproj --configuration Release --no-restore --logger 'trx;LogFileName=ci.trx'
       - uses: actions/upload-artifact@v4
         if: always()
@@ -51,6 +75,14 @@ jobs:
           path: vault-backend.Tests/TestResults/*.trx
       - run: dotnet tool restore
         working-directory: .
+      - name: Verify checked-in staging SQL matches PostgreSQL migrations
+        working-directory: .
+        shell: pwsh
+        run: |
+          dotnet ef migrations script 0 20261011230000_PostgresActivateSafeLegacyFinals --project vault-backend --context PostgresDbContext --configuration Release --no-build --output "$env:RUNNER_TEMP/generated-staging.sql"
+          if ($LASTEXITCODE -ne 0) { throw 'SQL generation failed' }
+          Import-Module ./scripts/staging/Staging.psm1 -DisableNameChecking
+          Assert-That ((Get-SqlHash "$env:RUNNER_TEMP/generated-staging.sql") -eq (Get-SqlHash ./scripts/staging/migrations.sql)) 'Staging SQL is stale.'
       - run: dotnet ef migrations has-pending-model-changes --project vault-backend --context PostgresDbContext
         working-directory: .
       - run: dotnet ef migrations has-pending-model-changes --project vault-backend --context AppDbContext
