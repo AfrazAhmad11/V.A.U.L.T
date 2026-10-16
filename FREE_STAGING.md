@@ -224,7 +224,6 @@ After this PR is reviewed and merged, use a clean checkout of the latest reviewe
 
    ```powershell
    git pull --ff-only origin main
-   dotnet build vault-backend --configuration Release
    pwsh -NoProfile -File scripts/staging/staging.ps1 setup
    pwsh -NoProfile -File scripts/staging/staging.ps1 preflight
    ```

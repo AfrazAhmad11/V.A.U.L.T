@@ -3,7 +3,7 @@
 Entry point: `pwsh -NoProfile -File scripts/staging/staging.ps1 ACTION`.
 Actions: `setup`, `preflight`, `apply`, `verify`, `clear-credentials`.
 See [the operator runbook](../../FREE_STAGING.md#windows-staging-assistant-preferred).
-Requires Windows, PowerShell 7.4+ and the existing .NET 8 backend Release build.
+Requires Windows, PowerShell 7.4+ and the .NET 8 SDK.
 No new database driver, secret service, hosting service or paid dependency is added.
 The hostname/identity rules follow [Supabase's session-pooler endpoints](https://supabase.com/docs/guides/database/connecting-to-postgres#endpoints-and-ip-versions);
 TLS uses [Npgsql VerifyFull](https://www.npgsql.org/doc/security.html).
@@ -12,6 +12,32 @@ TLS uses [Npgsql VerifyFull](https://www.npgsql.org/doc/security.html).
 entry point. It has no production test switches. Only staging.ps1 enforces target,
 latest-main approval pin, DPAPI, certificate pin, and typed authorization together.
 Do not dot-source primitives to bypass those gates.
+
+## Driver provenance
+
+The assistant never loads ignored backend `bin`/`obj` output. Its small dedicated
+`driver/Driver.csproj` pins the same Npgsql 8.0.6 and dependencies as the approved
+backend. The checked-in NuGet lockfile pins package content; `approved-dlls.json`
+pins SHA-256 of the three net8.0 runtime DLLs, established by a fresh isolated
+restore/publish from nuget.org. The operator's approved clean checkout is the
+authority for both manifests.
+
+On first database command (or an approved dependency change), the assistant
+automatically restores in locked mode into a fresh temporary package/project/output
+directory, without global package cache or Directory.Build imports. It validates
+output bytes before caching under LocalApplicationData/VAULT/driver. Each command
+rehashes every DLL; a partial, stale or altered cache fails closed. Stop and review
+a mismatch; removing that cache after review permits a fresh automatic build.
+No timestamps or locally generated hash manifests are trusted. Setup and credential
+clearing need no driver build. A valid cache needs no network restore or rebuild.
+
+Verified bytes load from memory into an isolated assembly context, including package
+dependencies; arbitrary adjacent DLLs and backend output cannot participate. A
+preloaded Npgsql outside that context is rejected: run each command in a fresh
+`pwsh -NoProfile -File` process. Trusted .NET/PowerShell/toolchain and same-user
+process integrity remain prerequisites. Changes to dependencies require a fresh
+isolated restore/publish, review of lockfile and DLL hashes, and Linux/Windows tests;
+never regenerate approved hashes from ignored backend output or an existing cache.
 
 ## SQL provenance
 
@@ -39,7 +65,7 @@ database and the suite's runtime role. It never reads operator configuration or
 contacts Supabase. Never share this cluster with unrelated work.
 
 ```powershell
-dotnet build vault-backend --configuration Release
+pwsh -NoProfile -File ./scripts/staging/driver-tests.ps1
 $password = Read-Host 'Disposable local PostgreSQL password' -AsSecureString
 ./scripts/staging/tests.ps1 -Certificate C:/PRIVATE_TEST/localhost.crt -Port 55439 -Password $password
 ```
@@ -50,6 +76,9 @@ phase failures and rollback, special-character passwords, effective grants, fina
 constraints, managed-Vault preservation, and repeatable read-only verification.
 Windows runs also test idempotent private storage, file ACLs and DPAPI round trips.
 CI runs the same suite against its disposable TLS-enabled PostgreSQL service.
+The separate driver suite checks every dependency for modified/missing bytes,
+timestamp-preserving tampering, substituted valid assemblies, preloaded Npgsql,
+adjacent DLL exclusion and verified cache reuse. Run suites in separate processes.
 
 ## Security review and limitations
 

@@ -2,18 +2,81 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:Root = (Resolve-Path "$PSScriptRoot/../..").Path
+$script:DriverContext = $null
 $script:Ids = @('20261008231309_InitialPostgres','20261011220437_PostgresMatchIntegrity','20261011230000_PostgresActivateSafeLegacyFinals')
 $script:Tables = @('Users','Wallets','Transactions','Tournaments','TournamentRegistrations','Brackets','Matches','Disputes','TournamentSettlements','__EFMigrationsHistory')
 
 function Assert-That($Condition, [string]$Message) {
     if (-not $Condition) { throw [InvalidOperationException]::new($Message) }
 }
-function Initialize-Driver {
-    $bin = "$script:Root/vault-backend/bin/Release/net8.0"
-    Assert-That (Test-Path "$bin/Npgsql.dll") 'Build the approved backend in Release first.'
-    foreach ($name in @('Microsoft.Extensions.DependencyInjection.Abstractions','Microsoft.Extensions.Logging.Abstractions','Npgsql')) {
-        [void][Reflection.Assembly]::LoadFrom("$bin/$name.dll")
+function Get-DriverBytes([string]$Directory) {
+    $manifest = Get-Content "$PSScriptRoot/driver/approved-dlls.json" -Raw | ConvertFrom-Json -AsHashtable
+    $names = @('Microsoft.Extensions.DependencyInjection.Abstractions.dll','Microsoft.Extensions.Logging.Abstractions.dll','Npgsql.dll')
+    Assert-That ($manifest.Count -eq 3 -and @($names | Where-Object { -not $manifest.ContainsKey($_) }).Count -eq 0) 'Invalid approved driver manifest.'
+    $result = @{}
+    foreach ($name in $names) {
+        # Verify the very bytes that will be loaded, avoiding a hash/load file race.
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $Directory $name))
+        Assert-That ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ceq $manifest[$name]) 'Driver provenance mismatch. Stop and review the local driver cache.'
+        $result[$name.Substring(0,$name.Length-4)] = $bytes
     }
+    return $result
+}
+function Build-Driver([string]$Destination) {
+    # A new project, obj, output AND package directory: no ignored backend output,
+    # global NuGet cache, checkout Directory.Build.* or ambient NuGet sources.
+    $fresh = Join-Path ([IO.Path]::GetTempPath()) ('vault-driver-'+[guid]::NewGuid().ToString('N'))
+    [void](New-Item -ItemType Directory -Path $fresh)
+    try {
+        Copy-Item "$PSScriptRoot/driver/Driver.csproj","$PSScriptRoot/driver/packages.lock.json" $fresh
+        '<configuration><packageSources><clear/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>' | Set-Content "$fresh/NuGet.Config"
+        & dotnet restore "$fresh/Driver.csproj" --locked-mode --no-cache --packages "$fresh/packages" --configfile "$fresh/NuGet.Config" -p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false *> $null
+        Assert-That ($LASTEXITCODE -eq 0) 'Isolated locked driver restore failed.'
+        & dotnet publish "$fresh/Driver.csproj" --no-restore --configuration Release --output "$fresh/output" -p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false *> $null
+        Assert-That ($LASTEXITCODE -eq 0) 'Isolated driver build failed.'
+        $verified = Get-DriverBytes "$fresh/output"
+        [void](New-Item -ItemType Directory -Path $Destination -Force)
+        foreach ($name in $verified.Keys) { [IO.File]::WriteAllBytes("$Destination/$name.dll",$verified[$name]) }
+    } finally {
+        # Only the freshly created, absolute GUID directory is removed.
+        Assert-That ([IO.Path]::GetFullPath($fresh).StartsWith([IO.Path]::GetFullPath([IO.Path]::GetTempPath()),[StringComparison]::OrdinalIgnoreCase)) 'Invalid build cleanup path.'
+        Remove-Item -LiteralPath $fresh -Recurse -Force
+    }
+}
+function Initialize-Driver {
+    $identity = @('Driver.csproj','packages.lock.json','approved-dlls.json') | ForEach-Object { Get-SqlHash "$PSScriptRoot/driver/$_" }
+    $key = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity -join ':')))
+    $bin = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "VAULT/driver/$key"
+    if (-not (Test-Path -LiteralPath $bin)) { Build-Driver $bin }
+    $bytes = Get-DriverBytes $bin
+    if ($script:DriverContext) { return }
+    Assert-That (-not ([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'Npgsql' })) 'Npgsql was already loaded outside the verified driver context. Start a fresh PowerShell process.'
+    # Keep package dependencies isolated from PowerShell's own versions. Only the
+    # three approved package assemblies can resolve here; framework uses .NET.
+    if (-not ('VaultStaging.DriverContext' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Loader;
+namespace VaultStaging {
+    public sealed class DriverContext : AssemblyLoadContext {
+        private readonly Dictionary<string, byte[]> images;
+        public DriverContext(Dictionary<string, byte[]> images) : base("VaultStagingDriver", false) { this.images = images; }
+        protected override Assembly Load(AssemblyName name) {
+            if (images.TryGetValue(name.Name, out var bytes)) return LoadFromStream(new MemoryStream(bytes, false));
+            return null;
+        }
+        public Assembly Start() { return LoadFromAssemblyName(new AssemblyName("Npgsql")); }
+    }
+}
+'@
+    }
+    $images = [Collections.Generic.Dictionary[string,byte[]]]::new()
+    foreach ($name in $bytes.Keys) { $images.Add($name,$bytes[$name]) }
+    $script:DriverContext = [VaultStaging.DriverContext]::new($images)
+    $script:DriverAssembly = $script:DriverContext.Start()
 }
 function Assert-Checkout([string]$ApprovedCommit) {
     Assert-That ($ApprovedCommit -cmatch '^[a-f0-9]{40}$') 'Approved commit must be a full SHA.'
@@ -62,15 +125,15 @@ function Assert-Certificate($Config) {
     finally { $cert.Dispose() }
 }
 function New-Connection($Config, [string]$User, [securestring]$Password) {
-    $builder = [Npgsql.NpgsqlConnectionStringBuilder]::new()
+    $builder = [Activator]::CreateInstance($script:DriverAssembly.GetType('Npgsql.NpgsqlConnectionStringBuilder', $true))
     $builder.Host = $Config.Host; $builder.Port = $Config.Port; $builder.Database = $Config.Database
-    $builder.Username = $User; $builder.SslMode = [Npgsql.SslMode]::VerifyFull
+    $builder.Username = $User; $builder.SslMode = [Enum]::Parse($script:DriverAssembly.GetType('Npgsql.SslMode', $true),'VerifyFull')
     $builder.RootCertificate = $Config.Certificate; $builder.Pooling = $false
     $builder.Timeout = 10; $builder.CommandTimeout = 30; $builder.IncludeErrorDetail = $false
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
     try {
         $builder.Password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-        $conn = [Npgsql.NpgsqlConnection]::new($builder.ConnectionString)
+        $conn = [Activator]::CreateInstance($script:DriverAssembly.GetType('Npgsql.NpgsqlConnection', $true), @($builder.ConnectionString))
         $conn.Open()
         return $conn
     } finally {
@@ -198,7 +261,7 @@ function Assert-Runtime($Connection) {
             catch {
                 $errorObject = $_.Exception
                 while ($errorObject.InnerException) { $errorObject = $errorObject.InnerException }
-                $denied = $errorObject -is [Npgsql.PostgresException] -and $errorObject.SqlState -ceq '42501'
+                $denied = $script:DriverAssembly.GetType('Npgsql.PostgresException', $true).IsInstanceOfType($errorObject) -and $errorObject.SqlState -ceq '42501'
             }
             Invoke-Sql $Connection 'ROLLBACK TO SAVEPOINT denied_probe'
             Assert-That $denied 'Runtime financial/privilege operation was not denied with insufficient_privilege.'

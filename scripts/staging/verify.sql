@@ -39,7 +39,10 @@ SELECT coalesce((SELECT ok FROM checks),false)
                 AND has_schema_privilege('vault_demo',n.oid,'CREATE'))
  AND NOT EXISTS(SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
      JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='vault_app' AND a.attnum>0 AND NOT a.attisdropped
-     AND (has_column_privilege('vault_demo',c.oid,a.attnum,'UPDATE') <>
+     AND (has_column_privilege('vault_demo',c.oid,a.attnum,'REFERENCES')
+       OR has_column_privilege('vault_demo',c.oid,a.attnum,'INSERT') <>
+          coalesce((SELECT e.ins FROM expected e WHERE e.name=c.relname),false)
+       OR has_column_privilege('vault_demo',c.oid,a.attnum,'UPDATE') <>
           (c.relname IN ('Tournaments','TournamentRegistrations','Brackets','Matches','Disputes') OR (c.relname='Users' AND a.attname='CampusChampionCount'))))
  AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
      WHERE n.nspname='vault_app' AND c.relkind='S'

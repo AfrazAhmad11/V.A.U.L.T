@@ -155,6 +155,47 @@ try {
             try { Invoke-Sql $db $sql; Expect-Failure { Assert-Installed $db } } finally { $tx.Dispose() }
         }
     }
+    Test-Case 'unauthorized table and column INSERT/REFERENCES including financial tables' {
+        foreach ($grant in @(
+            'INSERT ON vault_app."Transactions"',
+            'INSERT("Amount") ON vault_app."Transactions"',
+            'INSERT("MigrationId") ON vault_app."__EFMigrationsHistory"',
+            'REFERENCES ON vault_app."Wallets"',
+            'REFERENCES("Balance") ON vault_app."Wallets"',
+            'REFERENCES("Amount") ON vault_app."Transactions"',
+            'REFERENCES("Amount") ON vault_app."TournamentSettlements"',
+            'REFERENCES("TournamentId") ON vault_app."Tournaments"'
+        )) {
+            foreach ($recipient in @('vault_demo','PUBLIC','vault_test_parent')) {
+                $tx=$db.BeginTransaction()
+                try {
+                    if ($recipient -eq 'vault_test_parent') {
+                        Invoke-Sql $db 'CREATE ROLE vault_test_parent; ALTER ROLE vault_demo INHERIT; GRANT vault_test_parent TO vault_demo WITH INHERIT TRUE'
+                    }
+                    Invoke-Sql $db "GRANT $grant TO $recipient"
+                    # Prove the permission is effective, even when other audit gates
+                    # (PUBLIC ACL or forbidden membership) also reject this state.
+                    $columnMatch=[regex]::Match($grant,'^\w+\("([^"]+)"\)'); $column=$columnMatch.Success; $columnName=$columnMatch.Groups[1].Value
+                    $privilege=($grant -split '[ (]')[0]
+                    $relation=($grant -split ' ON ')[-1]
+                    $probe=if ($column) { "SELECT has_column_privilege('vault_demo','$relation','$columnName','$privilege')" } else { "SELECT has_table_privilege('vault_demo','$relation','$privilege')" }
+                    Assert-That (Invoke-Scalar $db $probe) 'Test did not establish effective excess privilege.'
+                    Expect-Failure { Assert-Installed $db }
+                } finally { $tx.Dispose() }
+                Assert-Installed $db
+            }
+        }
+    }
+    Test-Case 'valid restricted runtime retains permitted column privileges' {
+        Assert-That (Invoke-Scalar $db @'
+SELECT has_column_privilege('vault_demo','vault_app."Users"','CampusChampionCount','UPDATE')
+ AND has_column_privilege('vault_demo','vault_app."Wallets"','Balance','INSERT')
+ AND NOT has_column_privilege('vault_demo','vault_app."Wallets"','Balance','UPDATE')
+ AND NOT has_column_privilege('vault_demo','vault_app."Transactions"','Amount','INSERT')
+ AND NOT has_column_privilege('vault_demo','vault_app."TournamentSettlements"','Amount','REFERENCES')
+'@) 'Approved runtime column access changed.'
+        Assert-Installed $db
+    }
     Test-Case 'missing/weakened money constraints detected' {
         $tx=$db.BeginTransaction()
         try {
