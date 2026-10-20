@@ -410,7 +410,7 @@ public sealed class MatchResultService(AppDbContext db, IHubContext<TournamentHu
                 ?? throw Conflict("Winner wallet is missing; settlement cannot complete.");
             wallet.Balance += tournament.PrizePool;
             settlement.Transaction = new Transaction { WalletId = wallet.WalletId,
-                Amount = tournament.PrizePool, Type = TransactionType.PrizePayout,
+                Amount = tournament.PrizePool, Unit = TransactionUnit.Pkr, Type = TransactionType.PrizePayout,
                 Description = $"Won {tournament.Title} — Prize Pool Payout" };
         }
         if (!string.IsNullOrEmpty(tournament.TargetInstitution))

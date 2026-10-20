@@ -166,6 +166,7 @@ namespace VaultBackend.Controllers
                 {
                     WalletId = mockWallet.WalletId,
                     Amount = mockSession.Amount,
+                    Unit = TransactionUnit.Pkr,
                     Type = TransactionType.Deposit,
                     Description = $"Wallet Deposit (Mock) {request.SessionId} - PKR {mockSession.Amount:N0}"
                 });
@@ -226,6 +227,7 @@ namespace VaultBackend.Controllers
             {
                 WalletId = wallet.WalletId,
                 Amount = amount,
+                Unit = TransactionUnit.Pkr,
                 Type = TransactionType.Deposit,
                 Description = $"Stripe Deposit {session.Id} - PKR {amount:N0}"
             });
@@ -262,6 +264,7 @@ namespace VaultBackend.Controllers
             {
                 WalletId = wallet.WalletId,
                 Amount = actualPkrDeducted,
+                Unit = TransactionUnit.Pkr,
                 Type = TransactionType.Convert,
                 Description = $"Converted PKR {actualPkrDeducted:N0} to {vpAmount:N0} VP"
             });
@@ -296,6 +299,7 @@ namespace VaultBackend.Controllers
             {
                 WalletId = wallet.WalletId,
                 Amount = product.CostVp,
+                Unit = TransactionUnit.VaultPoints,
                 Type = TransactionType.Purchase,
                 Description = $"Purchased {product.Name} for {product.CostVp:N0} VP"
             });

@@ -164,6 +164,7 @@ namespace VaultBackend.Controllers
                 {
                     WalletId = wallet.WalletId,
                     Amount = tournament.EntryFee,
+                    Unit = TransactionUnit.Pkr,
                     Type = TransactionType.EntryFee,
                     Description = $"Entry fee for {tournament.Title}"
                 });
@@ -249,6 +250,7 @@ namespace VaultBackend.Controllers
                         {
                             WalletId = wallet.WalletId,
                             Amount = tournament.EntryFee,
+                            Unit = TransactionUnit.Pkr,
                             Type = TransactionType.Refund,
                             Description = $"Refund: {tournament.Title} cancelled"
                         });

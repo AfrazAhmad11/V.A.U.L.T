@@ -154,6 +154,8 @@ namespace VaultBackend.Data
                 .Property(w => w.Balance).HasColumnType("decimal(18,2)");
             modelBuilder.Entity<Transaction>()
                 .Property(t => t.Amount).HasColumnType("decimal(18,2)");
+            modelBuilder.Entity<Transaction>()
+                .Property(t => t.Unit).HasDefaultValue(TransactionUnit.Pkr).IsRequired();
         }
     }
 }
