@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using VaultBackend.Data;
 using VaultBackend.Services;
@@ -39,6 +41,34 @@ if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
     var connection = StagingSettings.PostgresConnection(
         builder.Configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Database connection is required."), publicDemo);
+    if (publicDemo)
+    {
+        var certificateBase64 = builder.Configuration["Database:RootCertificateBase64"];
+        if (string.IsNullOrWhiteSpace(certificateBase64))
+            throw new InvalidOperationException("The PostgreSQL root certificate is required for a public deployment.");
+        byte[] certificateBytes;
+        try { certificateBytes = Convert.FromBase64String(certificateBase64); }
+        catch (FormatException) { throw new InvalidOperationException("The PostgreSQL root certificate is invalid."); }
+        var expectedHash = builder.Configuration["Database:RootCertificateSha256"];
+        var actualHash = Convert.ToHexString(SHA256.HashData(certificateBytes));
+        if (string.IsNullOrWhiteSpace(expectedHash) ||
+            !CryptographicOperations.FixedTimeEquals(
+                Encoding.ASCII.GetBytes(actualHash.ToUpperInvariant()),
+                Encoding.ASCII.GetBytes(expectedHash.ToUpperInvariant())))
+            throw new InvalidOperationException("The PostgreSQL root certificate fingerprint is invalid.");
+        var certificatePem = Encoding.UTF8.GetString(certificateBytes);
+        using var certificate = X509Certificate2.CreateFromPem(certificatePem);
+        if (certificate.NotBefore.ToUniversalTime() > DateTime.UtcNow ||
+            certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow)
+            throw new InvalidOperationException("The PostgreSQL root certificate is outside its validity period.");
+        var certificatePath = Path.Combine(Path.GetTempPath(), "vault-supabase-root-ca.pem");
+        File.WriteAllBytes(certificatePath, certificateBytes);
+        var connectionBuilder = new Npgsql.NpgsqlConnectionStringBuilder(connection)
+        {
+            RootCertificate = certificatePath
+        };
+        connection = connectionBuilder.ConnectionString;
+    }
     builder.Services.AddDbContext<PostgresDbContext>((services, options) => options
         .UseNpgsql(connection, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", "vault_app"))
         .AddInterceptors(services.GetRequiredService<PublicDemoSaveGuard>()));

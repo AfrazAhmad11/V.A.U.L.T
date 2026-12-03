@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -172,13 +173,26 @@ public sealed class PostgresHttpSecurityTests
         issuer: "VaultBackend", audience: "VaultFrontend", expires: DateTime.UtcNow.AddMinutes(10),
         claims: new[] { new Claim(ClaimTypes.NameIdentifier, id.ToString()), new Claim(ClaimTypes.Role, role) },
         signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256)));
+    private static (string Base64, string Sha256) ReadTestRootCertificate(string connectionString)
+    {
+        var rootCertificatePath = new NpgsqlConnectionStringBuilder(connectionString).RootCertificate;
+        if (string.IsNullOrWhiteSpace(rootCertificatePath))
+            throw new InvalidOperationException("The TLS test connection must specify its trusted root certificate.");
+
+        var certificatePem = System.IO.File.ReadAllBytes(rootCertificatePath);
+        return (Convert.ToBase64String(certificatePem), Convert.ToHexString(SHA256.HashData(certificatePem)));
+    }
+
     private sealed class DemoFactory(string connection) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Production");
         protected override IHost CreateHost(IHostBuilder builder)
         {
+            var (rootCertificate, rootCertificateSha256) = ReadTestRootCertificate(connection);
             builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?> {
                 ["Jwt:Key"] = Key, ["Demo:Public"] = "true", ["Database:Provider"] = "Postgres",
+                ["Database:RootCertificateBase64"] = rootCertificate,
+                ["Database:RootCertificateSha256"] = rootCertificateSha256,
                 ["Frontend:Origin"] = "https://vault.example", ["Payments:EnableMockMode"] = "false",
                 ["Stripe:SecretKey"] = "", ["ConnectionStrings:DefaultConnection"] = connection }));
             return base.CreateHost(builder);

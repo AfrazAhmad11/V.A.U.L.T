@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -111,18 +112,34 @@ public class StagingSecurityTests
         signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)),
             SecurityAlgorithms.HmacSha256)));
 
+    private static (string Base64, string Sha256) ReadTestRootCertificate(string connectionString)
+    {
+        var rootCertificatePath = new NpgsqlConnectionStringBuilder(connectionString).RootCertificate;
+        if (string.IsNullOrWhiteSpace(rootCertificatePath))
+            throw new InvalidOperationException("The TLS test connection must specify its trusted root certificate.");
+
+        var certificatePem = System.IO.File.ReadAllBytes(rootCertificatePath);
+        return (Convert.ToBase64String(certificatePem), Convert.ToHexString(SHA256.HashData(certificatePem)));
+    }
+
     private sealed class StagingFactory : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Production");
 
         protected override IHost CreateHost(IHostBuilder builder)
         {
+            var testTls = Environment.GetEnvironmentVariable("VAULT_TEST_POSTGRES_TLS")
+                ?? throw new InvalidOperationException("Set VAULT_TEST_POSTGRES_TLS for production-mode hosting tests.");
+            var (rootCertificate, rootCertificateSha256) = ReadTestRootCertificate(testTls);
+
             builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
                     ["Jwt:Key"] = Key,
                     ["Demo:Public"] = "true",
                     ["Database:Provider"] = "Postgres",
+                    ["Database:RootCertificateBase64"] = rootCertificate,
+                    ["Database:RootCertificateSha256"] = rootCertificateSha256,
                     ["Frontend:Origin"] = "https://vault.example",
                     ["Payments:EnableMockMode"] = "false",
                     ["Stripe:SecretKey"] = "",
