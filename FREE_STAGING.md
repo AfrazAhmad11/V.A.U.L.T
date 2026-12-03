@@ -7,13 +7,14 @@ See [verification results and remaining gates](deployment/VERIFICATION.md).
 
 ## Architecture and Scope
 
-Browser -> Vercel Hobby static Vite SPA -> Render Free ASP.NET Core Docker service
+Browser -> Vercel Hobby Services (Vite frontend + ASP.NET Core container backend)
 -> Supabase Free PostgreSQL through its IPv4 session pooler. JWT authentication stays
 in the backend; this does not switch the application to Supabase Auth or expose its Data API.
+Vercel Services are currently Beta; the frontend and backend deploy together in one project.
 
-There is no Render database, persistent disk, worker, cron job, external uptime pinger,
-paid domain, paid database branch, IPv4 add-on, or promotional-credit dependency.
-Use the included vercel.app, onrender.com, and supabase.com addresses.
+There is no Render runtime, database, persistent disk, worker, cron job, external uptime
+pinger, paid domain, paid database branch, IPv4 add-on, or promotional-credit dependency.
+Use the included vercel.app and supabase.com addresses.
 
 **$0 is a configuration/billing constraint, not an uptime promise.** If an account
 requires payment details, a trial, an upgrade, or an unavailable Free entitlement, STOP.
@@ -194,20 +195,17 @@ No Supabase frontend API key is needed. Keep all local env files untracked.
 8. After deployment, verify /health/live and /health/ready using the public HTTPS URL.
    An 'alive' response alone does not prove database access. Logs must not contain secrets.
 
-### 4. Vercel Hobby
+### 4. Vercel Hobby Services (full stack)
 
-1. Use a personal **Hobby** account, not Pro trial. Import the personal GitHub repository.
-2. Root Directory: vault-frontend. Framework: Vite. Node: 22.x. Install: npm ci.
-   Build: npm run build. Output: dist. No functions/storage/integration subscriptions.
-3. Production Branch: main. Set VITE_BACKEND_URL and VITE_PUBLIC_DEMO=true for Production.
-   Rebuild when changing them; Vite embeds them at build time.
-4. vercel.json disables Git deployments for all other branches and enables main, and
-   rewrites SPA paths to index.html. Do not enable preview deployments or paid protections.
-   [Git deployment configuration](https://vercel.com/docs/project-configuration/git-configuration)
-5. Confirm the assigned vercel.app domain matches Render Frontend__Origin exactly.
-   Redeploy Render if the origin changed. Do not add a broad *.vercel.app CORS rule.
-6. Test a direct /tournaments URL and a refresh, login, a free join and a bracket read.
-   Wallet/shop/administration should show the demo restriction.
+1. Use the personal **Hobby** plan only. Vercel Services are currently Beta and deploy the frontend and backend together. Do not start a Pro trial or add paid services.
+2. Import the personal GitHub repository. Set Root Directory to the repository root (leave it blank) and Framework Preset to **Services**. Keep “Include files outside the root directory” enabled. The root vercel.json defines the Vite frontend service and ASP.NET Core container service.
+3. Keep the project’s assigned vercel.app hostname. Set Frontend__Origin to that exact HTTPS origin; never use a wildcard CORS origin.
+4. Set VITE_PUBLIC_DEMO=true for Production and for the reviewed PR Preview branch. It is embedded in the frontend at build time. Leave VITE_BACKEND_URL unset for Vercel: the empty production default makes API calls use the same origin, and the root vercel.json routes them to the backend. Remove any old Render URL value.
+5. Production backend settings must include ASPNETCORE_ENVIRONMENT=Production, Demo__Public=true, Database__Provider=Postgres, Payments__EnableMockMode=false, the exact Frontend__Origin, and the verified root CA material/fingerprint. The runtime PostgreSQL connection string must use only the restricted vault_demo role. Put the connection string and JWT signing key in Vercel’s encrypted Production secrets; never in Git or a browser-facing VITE_ variable. Stripe keys and mock-payment mode must remain absent/disabled.
+6. The preview can build without database credentials, but it is not a working API demo until its backend environment is configured. Do not copy production database secrets into Preview.
+7. Vercel rewrites send /api/* and the tournament hub path to the backend. In the public demo the frontend polls the API for tournament updates, avoiding reliance on process-local SignalR groups across multiple instances.
+8. Verify CI and Vercel checks on the final reviewed commit, then verify the public HTTPS frontend, API readiness, authentication, free tournament flow, and direct financial-write rejection. Do not call it live until these checks pass.
+
 
 ## PostgreSQL Migrations
 
