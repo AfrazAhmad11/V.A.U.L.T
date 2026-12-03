@@ -1,0 +1,16 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0-bookworm-slim AS build
+WORKDIR /src
+COPY vault-backend.csproj ./
+RUN dotnet restore vault-backend.csproj
+COPY . ./
+RUN dotnet publish vault-backend.csproj -c Release --no-restore -o /out /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0-bookworm-slim AS runtime
+WORKDIR /app
+ENV ASPNETCORE_ENVIRONMENT=Production
+ENV PORT=3000
+ENV DOTNET_EnableDiagnostics=0
+COPY --from=build /out/ ./
+USER app
+EXPOSE 3000
+ENTRYPOINT ["dotnet", "vault-backend.dll"]
