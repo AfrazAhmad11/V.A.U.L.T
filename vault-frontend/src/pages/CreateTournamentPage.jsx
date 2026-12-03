@@ -144,7 +144,7 @@ function CreateTournamentPage() {
               <div key={l} style={s.reviewItem}><span style={s.reviewLabel}>{l}</span><span style={s.reviewValue}>{v}</span></div>
             ))}
           </div>
-          {form.isUniversityWar && <div style={{padding:'18px', backgroundColor:'rgba(108,99,255,0.1)', borderTop:'1px solid rgba(108,99,255,0.15)'}}><span style={s.reviewLabel}>🎓 Target Institution</span><p style={{color:'#6C63FF',fontSize:'16px',fontWeight:'700',fontFamily:'Rajdhani, sans-serif',marginTop:'4px'}}>{form.targetInstitution}</p></div>}
+          {form.isUniversityWar && <div style={{padding:'18px', backgroundColor:'rgba(108,99,255,0.1)', borderTop:'1px solid rgba(108,99,255,0.15)'}}><span style={s.reviewLabel}>🎓 Target Institution</span><p style={{color:'#6C63FF',fontSize:'16px',fontWeight:'700',fontFamily:'var(--font-display), sans-serif',marginTop:'4px'}}>{form.targetInstitution}</p></div>}
           {form.rules&&<div style={s.rulesBox}><span style={s.reviewLabel}>📋 Rules</span><p style={{color:'#ccc',fontSize:'13px',marginTop:'6px',lineHeight:'1.5'}}>{form.rules}</p></div>}
         </div>
         <div style={s.btnRow}><button style={s.backBtn} onClick={()=>setStep(2)}>← Back</button><button style={{...s.nextBtn,background:'linear-gradient(135deg,#22C55E,#16A34A)'}} onClick={handleSubmit} disabled={loading}>{loading?'Creating...':'🚀 Launch Tournament'}</button></div>
@@ -159,14 +159,14 @@ const s = {
   header:{display:'flex',gap:'20px',alignItems:'center',marginBottom:'36px'},
   hIcon:{width:'56px',height:'56px',borderRadius:'14px',backgroundColor:'rgba(108,99,255,0.15)',border:'1px solid rgba(108,99,255,0.3)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0},
   eyebrow:{color:'#6C63FF',fontSize:'12px',fontWeight:'700',letterSpacing:'2px',marginBottom:'4px'},
-  title:{fontFamily:'Rajdhani, sans-serif',fontSize:'36px',fontWeight:'700',color:'#fff',marginBottom:'4px'},
+  title:{fontFamily:'var(--font-display), sans-serif',fontSize:'36px',fontWeight:'700',color:'#fff',marginBottom:'4px'},
   sub:{color:'#8B8BA7',fontSize:'14px'},
   progress:{display:'flex',justifyContent:'center',gap:'40px',marginBottom:'36px',padding:'20px',backgroundColor:'#0A0A18',borderRadius:'12px',border:'1px solid rgba(108,99,255,0.1)'},
   stepItem:{display:'flex',alignItems:'center',gap:'10px'},
-  stepCircle:{width:'30px',height:'30px',borderRadius:'50%',border:'2px solid',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'13px',fontWeight:'700',fontFamily:'Rajdhani, sans-serif'},
+  stepCircle:{width:'30px',height:'30px',borderRadius:'50%',border:'2px solid',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'13px',fontWeight:'700',fontFamily:'var(--font-display), sans-serif'},
   err:{backgroundColor:'rgba(239,68,68,0.1)',border:'1px solid rgba(239,68,68,0.3)',color:'#EF4444',padding:'12px 20px',borderRadius:'8px',fontSize:'13px',fontWeight:'500',marginBottom:'20px'},
   card:{backgroundColor:'#0F0F1E',borderRadius:'16px',border:'1px solid rgba(108,99,255,0.2)',padding:'32px'},
-  secTitle:{fontFamily:'Rajdhani, sans-serif',fontSize:'20px',fontWeight:'700',color:'#fff',display:'flex',alignItems:'center',gap:'10px',marginBottom:'24px'},
+  secTitle:{fontFamily:'var(--font-display), sans-serif',fontSize:'20px',fontWeight:'700',color:'#fff',display:'flex',alignItems:'center',gap:'10px',marginBottom:'24px'},
   gameGrid:{display:'grid',gridTemplateColumns:'repeat(3, 1fr)',gap:'12px',marginBottom:'28px'},
   gameCard:{display:'flex',flexDirection:'column',alignItems:'center',gap:'6px',padding:'18px 12px',borderRadius:'12px',border:'1px solid',cursor:'pointer',transition:'all 0.2s ease'},
   fieldGroup:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'16px',marginBottom:'16px'},
@@ -184,7 +184,7 @@ const s = {
   reviewGrid:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'1px',backgroundColor:'rgba(108,99,255,0.1)'},
   reviewItem:{padding:'18px',backgroundColor:'#0A0A18'},
   reviewLabel:{display:'block',fontSize:'10px',color:'#8B8BA7',fontWeight:'700',letterSpacing:'1px',textTransform:'uppercase'},
-  reviewValue:{display:'block',fontSize:'16px',color:'#fff',fontWeight:'700',fontFamily:'Rajdhani, sans-serif',marginTop:'2px'},
+  reviewValue:{display:'block',fontSize:'16px',color:'#fff',fontWeight:'700',fontFamily:'var(--font-display), sans-serif',marginTop:'2px'},
   rulesBox:{padding:'18px',borderTop:'1px solid rgba(108,99,255,0.1)'},
   denied:{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',minHeight:'60vh',gap:'12px'},
 }

@@ -37,7 +37,7 @@
 .vault-hero-copy { max-width: 650px; }
 .vault-eyebrow {
   color: #9b8eff;
-  font: 700 11px/1.4 'Exo 2', sans-serif;
+  font: 700 11px/1.4 var(--font-body), sans-serif;
   letter-spacing: 2.1px;
   text-transform: uppercase;
   margin: 0 0 18px;
@@ -54,7 +54,7 @@
 .vault-hero h1, .vault-final-cta h2 {
   margin: 0;
   color: #fff;
-  font: 700 clamp(54px, 6.3vw, 88px)/.98 Rajdhani, sans-serif;
+  font: 700 clamp(54px, 6.3vw, 88px)/.98 var(--font-display), sans-serif;
   letter-spacing: -.5px;
 }
 .vault-hero h1 span, .vault-final-cta h2 span {
@@ -64,7 +64,7 @@
 .vault-hero-lead {
   max-width: 550px;
   color: #b5b6c8;
-  font: 400 17px/1.75 'Exo 2', sans-serif;
+  font: 400 17px/1.75 var(--font-body), sans-serif;
   margin: 24px 0 29px;
 }
 .vault-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -77,7 +77,7 @@
   border-radius: 8px;
   padding: 0 20px;
   text-decoration: none;
-  font: 700 13px/1 'Exo 2', sans-serif;
+  font: 700 13px/1 var(--font-body), sans-serif;
   letter-spacing: .2px;
   transition: transform .18s ease, border-color .18s ease, background .18s ease;
 }
@@ -125,7 +125,7 @@
   justify-content: space-between;
   gap: 12px;
   color: #7e8097;
-  font: 700 9px/1.4 'Exo 2', sans-serif;
+  font: 700 9px/1.4 var(--font-body), sans-serif;
   letter-spacing: 1px;
 }
 .vault-preview-top b { color: #5a5d74; margin: 0 4px; }
@@ -139,13 +139,13 @@
 .vault-preview-intro { padding: 33px 4px 24px; }
 .vault-preview-kicker, .vault-round-label {
   color: #71738a;
-  font: 700 8px/1.4 'Exo 2', sans-serif;
+  font: 700 8px/1.4 var(--font-body), sans-serif;
   letter-spacing: 1.5px;
 }
 .vault-preview-intro h2 {
   margin: 8px 0 7px;
   color: #fff;
-  font: 700 34px/.97 Rajdhani, sans-serif;
+  font: 700 34px/.97 var(--font-display), sans-serif;
 }
 .vault-preview-intro h2 em { color: #a89bff; font-style: normal; }
 .vault-preview-intro p { margin: 0; color: #9294aa; font-size: 11px; }
@@ -169,7 +169,7 @@
   border: 1px solid rgba(255, 255, 255, .085);
   border-radius: 7px;
   background: rgba(255, 255, 255, .025);
-  font: 600 8px/1.2 'Exo 2', sans-serif;
+  font: 600 8px/1.2 var(--font-body), sans-serif;
 }
 .vault-match strong { grid-column: 2; grid-row: 1 / span 2; color: #777990; font-size: 7px; }
 .vault-match span:last-of-type { color: #85879d; }
@@ -185,7 +185,7 @@
   border-radius: 7px;
   color: #b8f1f2;
   background: rgba(86, 213, 223, .06);
-  font: 700 8px/1 'Exo 2', sans-serif;
+  font: 700 8px/1 var(--font-body), sans-serif;
   letter-spacing: .5px;
 }
 .vault-champion span { color: var(--home-cyan); font-size: 17px; }
@@ -207,7 +207,7 @@
   background: rgba(18, 19, 35, .95);
   box-shadow: 0 12px 30px rgba(0, 0, 0, .25);
   color: #bcb6ef;
-  font: 700 8px/1 'Exo 2', sans-serif;
+  font: 700 8px/1 var(--font-body), sans-serif;
   letter-spacing: .8px;
 }
 .vault-float-chip span { color: #a89bff; margin-right: 6px; font-size: 12px; }
@@ -222,7 +222,7 @@
 .vault-section-heading h2, .vault-feature-heading h2, .vault-board-callout h2 {
   margin: 0 0 10px;
   color: #fff;
-  font: 700 clamp(34px, 4vw, 50px)/1.02 Rajdhani, sans-serif;
+  font: 700 clamp(34px, 4vw, 50px)/1.02 var(--font-display), sans-serif;
 }
 .vault-section-heading > p:last-child, .vault-feature-heading > p:last-child,
 .vault-board-callout > div > p:last-child {
@@ -241,10 +241,10 @@
   transition: transform .2s ease, border-color .2s ease;
 }
 .vault-pathway-card:hover { transform: translateY(-3px); border-color: rgba(168, 155, 255, .4); }
-.vault-card-number { color: #7770c2; font: 700 12px/1 'Exo 2', sans-serif; letter-spacing: 1px; }
+.vault-card-number { color: #7770c2; font: 700 12px/1 var(--font-body), sans-serif; letter-spacing: 1px; }
 .vault-pathway-card h3, .vault-feature-card h3 {
   color: #f3f3fb;
-  font: 700 22px/1.1 Rajdhani, sans-serif;
+  font: 700 22px/1.1 var(--font-display), sans-serif;
   margin: 26px 0 8px;
 }
 .vault-pathway-card p, .vault-feature-card p {
@@ -345,7 +345,7 @@
   color: #77798d;
   font-size: 11px;
 }
-.vault-footer-brand { color: #ededf7 !important; font: 700 17px/1 Rajdhani, sans-serif; letter-spacing: 2px; text-decoration: none; }
+.vault-footer-brand { color: #ededf7 !important; font: 700 17px/1 var(--font-display), sans-serif; letter-spacing: 2px; text-decoration: none; }
 .vault-footer-brand span { color: #9588ff; margin-right: 6px; }
 .vault-footer-note { text-align: right; }
 @media (max-width: 900px) {

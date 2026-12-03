@@ -90,7 +90,7 @@ function WalletPage() {
     <Box sx={{ minHeight: '100vh', bgcolor: '#060610', pt: 12, pb: 8, px: { xs: 2, md: 8 } }} className="container">
       <Box sx={{ maxWidth: 1000, mx: 'auto' }}>
         <Typography sx={{ color: '#FFD700', fontSize: 12, fontWeight: 700, letterSpacing: 2, mb: 1 }}>● DUAL ECONOMY</Typography>
-        <Typography variant="h3" sx={{ color: '#fff', fontFamily: 'Rajdhani, sans-serif', fontWeight: { xs: '32px', md: '48px' }, mb: 4 }}>
+        <Typography variant="h3" sx={{ color: '#fff', fontFamily: 'var(--font-display), sans-serif', fontWeight: { xs: '32px', md: '48px' }, mb: 4 }}>
           V.A.U.L.T. Wallet
         </Typography>
 
@@ -104,7 +104,7 @@ function WalletPage() {
           {/* PKR Card */}
           <Card sx={{ bgcolor: '#0F0F1E', border: '1px solid rgba(34, 197, 94, 0.2)', borderRadius: 4, p: { xs: 3, md: 4 }, boxShadow: '0 0 40px rgba(34, 197, 94, 0.05)' }}>
             <Typography sx={{ color: '#8B8BA7', fontSize: 14, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, mb: 1 }}>Fiat Balance</Typography>
-            <Typography sx={{ color: '#22C55E', fontSize: { xs: 36, md: 48 }, fontWeight: 700, fontFamily: 'Rajdhani, sans-serif', mb: 4 }}>
+            <Typography sx={{ color: '#22C55E', fontSize: { xs: 36, md: 48 }, fontWeight: 700, fontFamily: 'var(--font-display), sans-serif', mb: 4 }}>
               PKR {balance.pkr.toLocaleString()}
             </Typography>
             
@@ -126,7 +126,7 @@ function WalletPage() {
           {/* VP Card */}
           <Card sx={{ bgcolor: '#0F0F1E', border: '1px solid rgba(108, 99, 255, 0.2)', borderRadius: 4, p: { xs: 3, md: 4 }, boxShadow: '0 0 40px rgba(108, 99, 255, 0.05)' }}>
             <Typography sx={{ color: '#8B8BA7', fontSize: 14, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, mb: 1 }}>Premium Currency</Typography>
-            <Typography sx={{ color: '#6C63FF', fontSize: { xs: 36, md: 48 }, fontWeight: 700, fontFamily: 'Rajdhani, sans-serif', mb: 4, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography sx={{ color: '#6C63FF', fontSize: { xs: 36, md: 48 }, fontWeight: 700, fontFamily: 'var(--font-display), sans-serif', mb: 4, display: 'flex', alignItems: 'center', gap: 1 }}>
               <img src="/vault-points.png" alt="VP" style={{width:'40px', height:'40px', display:'inline-block'}} /> {balance.vp.toLocaleString()} VP
             </Typography>
             
@@ -147,7 +147,7 @@ function WalletPage() {
         </Box>
 
         {/* Transactions */}
-        <Typography variant="h5" sx={{ color: '#fff', fontFamily: 'Rajdhani, sans-serif', fontWeight: 700, mb: 3 }}>
+        <Typography variant="h5" sx={{ color: '#fff', fontFamily: 'var(--font-display), sans-serif', fontWeight: 700, mb: 3 }}>
           Recent Transactions
         </Typography>
         <TableContainer component={Paper} sx={{ bgcolor: '#0F0F1E', border: '1px solid rgba(108,99,255,0.1)', overflowX: 'auto' }}>

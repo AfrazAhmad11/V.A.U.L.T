@@ -208,14 +208,14 @@ function TournamentsPage({ previewOnly = false }) {
                     <Chip 
                       label={`🎓 Exclusive: ${t.targetInstitution}`} 
                       size="small" 
-                      sx={{ backgroundColor: 'rgba(108, 99, 255, 0.15)', color: '#6C63FF', border: '1px solid rgba(108, 99, 255, 0.3)', fontWeight: 'bold', mb: 1, fontFamily: 'Rajdhani, sans-serif' }} 
+                      sx={{ backgroundColor: 'rgba(108, 99, 255, 0.15)', color: '#6C63FF', border: '1px solid rgba(108, 99, 255, 0.3)', fontWeight: 'bold', mb: 1, fontFamily: 'var(--font-display), sans-serif' }} 
                     />
                   )}
                   {t.isVerifiedCafe && (
                     <Chip 
                       label="🛡️ Ping-Verified Cafe" 
                       size="small" 
-                      sx={{ backgroundColor: 'rgba(255, 215, 0, 0.1)', color: '#FFD700', border: '1px solid rgba(255, 215, 0, 0.3)', fontWeight: 'bold', mb: 1, fontFamily: 'Rajdhani, sans-serif' }} 
+                      sx={{ backgroundColor: 'rgba(255, 215, 0, 0.1)', color: '#FFD700', border: '1px solid rgba(255, 215, 0, 0.3)', fontWeight: 'bold', mb: 1, fontFamily: 'var(--font-display), sans-serif' }} 
                     />
                   )}
                   <div style={styles.row}>
@@ -262,7 +262,7 @@ function TournamentsPage({ previewOnly = false }) {
       {editModal && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '20px' }}>
           <div style={{ backgroundColor: '#0f0f1e', padding: '32px', borderRadius: '16px', border: '1px solid rgba(108,99,255,0.2)', width: '100%', maxWidth: '400px' }}>
-            <h3 style={{ fontFamily: 'Rajdhani, sans-serif', fontSize: '24px', color: '#fff', marginBottom: '20px' }}>Edit Tournament</h3>
+            <h3 style={{ fontFamily: 'var(--font-display), sans-serif', fontSize: '24px', color: '#fff', marginBottom: '20px' }}>Edit Tournament</h3>
             
             <label style={{ display: 'block', color: '#8b8ba7', fontSize: '12px', marginBottom: '6px' }}>Title</label>
             <input value={editModal.title} onChange={e => setEditModal({...editModal, title: e.target.value})} style={{ ...styles.input, width: '100%', boxSizing: 'border-box', marginBottom: '16px', padding: '10px', borderRadius: '6px', border: '1px solid rgba(108,99,255,0.2)', background: 'rgba(255,255,255,0.03)', color: '#fff' }} />
@@ -285,7 +285,7 @@ const styles = {
   page: { minHeight: '100vh', backgroundColor: '#060610', padding: '100px 60px 60px' },
   header: { marginBottom: '48px' },
   eyebrow: { color: '#6c63ff', fontSize: '12px', fontWeight: '700', letterSpacing: '2px', marginBottom: '8px' },
-  title: { fontFamily: 'Rajdhani, sans-serif', fontSize: '48px', fontWeight: '700', color: '#fff', letterSpacing: '1px', marginBottom: '8px' },
+  title: { fontFamily: 'var(--font-display), sans-serif', fontSize: '48px', fontWeight: '700', color: '#fff', letterSpacing: '1px', marginBottom: '8px' },
   sub: { color: '#8b8ba7', fontSize: '16px' },
   toast: { backgroundColor: 'rgba(108,99,255,0.15)', border: '1px solid rgba(108,99,255,0.4)', color: '#a78bfa', padding: '12px 20px', borderRadius: '8px', marginBottom: '24px', fontSize: '14px', fontWeight: '500', textAlign: 'center' },
   filters: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px', flexWrap: 'wrap', gap: '16px' },
@@ -300,7 +300,7 @@ const styles = {
   tag: { position: 'absolute', top: '10px', left: '10px', fontSize: '10px', fontWeight: '700', padding: '3px 10px', borderRadius: '4px', letterSpacing: '0.5px' },
   body: { padding: '18px' },
   game: { fontSize: '10px', fontWeight: '700', letterSpacing: '1.5px', textTransform: 'uppercase', marginBottom: '4px' },
-  cardTitle: { fontFamily: 'Rajdhani, sans-serif', fontSize: '18px', fontWeight: '700', color: '#fff', marginBottom: '12px' },
+  cardTitle: { fontFamily: 'var(--font-display), sans-serif', fontSize: '18px', fontWeight: '700', color: '#fff', marginBottom: '12px' },
   row: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' },
   prize: { fontSize: '16px', fontWeight: '700', color: '#fff' },
   statusBadge: { fontSize: '10px', fontWeight: '700', letterSpacing: '0.5px' },

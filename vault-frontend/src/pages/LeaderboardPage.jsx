@@ -179,7 +179,7 @@ function LeaderboardPage() {
                   const medal = getMedal(i)
                   return (
                     <tr key={p.userId} style={{...s.tr, backgroundColor: i < 3 ? 'rgba(108,99,255,0.05)' : 'transparent'}}>
-                      <td style={{...s.td, textAlign:'center', fontWeight:'700', fontFamily:'Rajdhani, sans-serif', fontSize:'18px', color: medal ? '#FFD700' : '#8B8BA7'}}>
+                      <td style={{...s.td, textAlign:'center', fontWeight:'700', fontFamily:'var(--font-display), sans-serif', fontSize:'18px', color: medal ? '#FFD700' : '#8B8BA7'}}>
                         {medal ? medal.emoji : i + 1}
                       </td>
                       <td style={s.td}>
@@ -195,12 +195,12 @@ function LeaderboardPage() {
                       <td style={{...s.td, textAlign:'center'}}>
                         <span style={{...s.rankPill, backgroundColor:(rankColors[p.rank]||'#6c63ff')+'22', color:rankColors[p.rank]||'#6c63ff', border:`1px solid ${(rankColors[p.rank]||'#6c63ff')}33`}}>{p.rank}</span>
                       </td>
-                      <td style={{...s.td, textAlign:'center', color:'#22C55E', fontWeight:'700', fontFamily:'Rajdhani, sans-serif', fontSize:'18px'}}>{p.wins}</td>
-                      <td style={{...s.td, textAlign:'center', color:'#EF4444', fontWeight:'700', fontFamily:'Rajdhani, sans-serif', fontSize:'18px'}}>{p.losses}</td>
+                      <td style={{...s.td, textAlign:'center', color:'#22C55E', fontWeight:'700', fontFamily:'var(--font-display), sans-serif', fontSize:'18px'}}>{p.wins}</td>
+                      <td style={{...s.td, textAlign:'center', color:'#EF4444', fontWeight:'700', fontFamily:'var(--font-display), sans-serif', fontSize:'18px'}}>{p.losses}</td>
                       <td style={{...s.td, textAlign:'center'}}>
                         <span style={{...s.winRate, color: p.winRate >= 60 ? '#22C55E' : p.winRate >= 40 ? '#F59E0B' : '#EF4444'}}>{p.winRate}%</span>
                       </td>
-                      <td style={{...s.td, textAlign:'center', color:'#8B8BA7', fontFamily:'Rajdhani, sans-serif', fontSize:'16px', fontWeight:'600'}}>{p.tournamentsPlayed}</td>
+                      <td style={{...s.td, textAlign:'center', color:'#8B8BA7', fontFamily:'var(--font-display), sans-serif', fontSize:'16px', fontWeight:'600'}}>{p.tournamentsPlayed}</td>
                     </tr>
                   )
                 }) : campuses.map((c, i) => {
@@ -220,7 +220,7 @@ function LeaderboardPage() {
                       <td style={{...s.td, fontWeight: '700', fontSize: '18px', color: '#fff'}}>{c.institution}</td>
                       <td style={{...s.td, textAlign:'center', color:'#8B8BA7'}}>{c.totalPlayers}</td>
                       <td style={{...s.td, textAlign:'center', color:'#FFD700', fontWeight:'bold'}}>{c.campusChampions > 0 ? `🏆 x${c.campusChampions}` : '-'}</td>
-                      <td style={{...s.td, textAlign:'center', color:'#22C55E', fontWeight:'700', fontFamily:'Rajdhani, sans-serif', fontSize:'22px'}}>{c.totalWins}</td>
+                      <td style={{...s.td, textAlign:'center', color:'#22C55E', fontWeight:'700', fontFamily:'var(--font-display), sans-serif', fontSize:'22px'}}>{c.totalWins}</td>
                     </tr>
                   )
                 })}
@@ -238,10 +238,10 @@ const s = {
   header: { display:'flex', gap:'20px', alignItems:'center', marginBottom:'40px', flexWrap:'wrap', maxWidth:'1000px', margin:'0 auto 40px' },
   hIcon: { width:'56px',height:'56px',borderRadius:'14px',backgroundColor:'rgba(255,215,0,0.1)',border:'1px solid rgba(255,215,0,0.3)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0 },
   eyebrow: { color:'#FFD700', fontSize:'12px', fontWeight:'700', letterSpacing:'2px', marginBottom:'4px' },
-  title: { fontFamily:'Rajdhani, sans-serif', fontSize:'36px', fontWeight:'700', color:'#fff', marginBottom:'4px' },
+  title: { fontFamily:'var(--font-display), sans-serif', fontSize:'36px', fontWeight:'700', color:'#fff', marginBottom:'4px' },
   sub: { color:'#8B8BA7', fontSize:'14px' },
   totalBadge: { marginLeft:'auto', backgroundColor:'rgba(108,99,255,0.1)', border:'1px solid rgba(108,99,255,0.3)', borderRadius:'12px', padding:'12px 20px', textAlign:'center' },
-  totalNum: { display:'block', fontSize:'28px', fontWeight:'700', color:'#6C63FF', fontFamily:'Rajdhani, sans-serif' },
+  totalNum: { display:'block', fontSize:'28px', fontWeight:'700', color:'#6C63FF', fontFamily:'var(--font-display), sans-serif' },
   totalLabel: { fontSize:'10px', color:'#8B8BA7', fontWeight:'700', letterSpacing:'1px', textTransform:'uppercase' },
 
   loadWrap: { display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:'40vh' },
@@ -253,12 +253,12 @@ const s = {
   podiumFirst: { transform:'translateY(-16px)', border:'1px solid rgba(255,215,0,0.3)', boxShadow:'0 0 40px rgba(255,215,0,0.08)' },
   podiumPos: { width:'40px', height:'40px', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', marginBottom:'12px' },
   podiumAvatar: { borderRadius:'50%', marginBottom:'10px', backgroundColor:'#6c63ff22' },
-  podiumName: { fontFamily:'Rajdhani, sans-serif', fontWeight:'700', color:'#fff', marginBottom:'2px' },
+  podiumName: { fontFamily:'var(--font-display), sans-serif', fontWeight:'700', color:'#fff', marginBottom:'2px' },
   podiumTag: { color:'#8B8BA7', fontSize:'12px', marginBottom:'8px' },
   podiumRank: { padding:'3px 12px', borderRadius:'20px', fontSize:'11px', fontWeight:'700', marginBottom:'14px' },
   podiumStats: { display:'flex', width:'100%', borderTop:'1px solid rgba(108,99,255,0.15)', paddingTop:'12px' },
   podiumStat: { flex:1, textAlign:'center', padding:'0 6px' },
-  podiumStatVal: { display:'block', fontFamily:'Rajdhani, sans-serif', fontSize:'18px', fontWeight:'700', color:'#fff' },
+  podiumStatVal: { display:'block', fontFamily:'var(--font-display), sans-serif', fontSize:'18px', fontWeight:'700', color:'#fff' },
   podiumStatLabel: { display:'block', fontSize:'9px', color:'#8B8BA7', fontWeight:'700', letterSpacing:'0.5px', textTransform:'uppercase' },
 
   // Table
@@ -269,10 +269,10 @@ const s = {
   td: { padding:'14px 16px', fontSize:'14px', color:'#fff' },
   playerCell: { display:'flex', alignItems:'center', gap:'12px' },
   tableAvatar: { width:'36px', height:'36px', borderRadius:'50%', backgroundColor:'#6c63ff22', border:'2px solid #6c63ff44' },
-  playerName: { display:'block', fontFamily:'Rajdhani, sans-serif', fontSize:'15px', fontWeight:'700', color:'#fff' },
+  playerName: { display:'block', fontFamily:'var(--font-display), sans-serif', fontSize:'15px', fontWeight:'700', color:'#fff' },
   playerTag: { display:'block', fontSize:'11px', color:'#8B8BA7' },
   rankPill: { padding:'3px 10px', borderRadius:'12px', fontSize:'11px', fontWeight:'700' },
-  winRate: { fontFamily:'Rajdhani, sans-serif', fontSize:'16px', fontWeight:'700' },
+  winRate: { fontFamily:'var(--font-display), sans-serif', fontSize:'16px', fontWeight:'700' },
 }
 
 export default LeaderboardPage

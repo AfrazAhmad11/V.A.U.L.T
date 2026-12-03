@@ -76,7 +76,7 @@ function DisputesPage() {
        disputes.length === 0 ? (
         <div style={s.empty}>
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          <h3 style={{color:'#fff',fontFamily:'Rajdhani, sans-serif',fontSize:'22px',marginTop:'16px'}}>All Clear!</h3>
+          <h3 style={{color:'#fff',fontFamily:'var(--font-display), sans-serif',fontSize:'22px',marginTop:'16px'}}>All Clear!</h3>
           <p style={{color:'#8B8BA7',fontSize:'14px'}}>No disputes have been filed.</p>
         </div>
       ) : (
@@ -144,10 +144,10 @@ const s = {
   header:{display:'flex',gap:'20px',alignItems:'center',marginBottom:'36px',flexWrap:'wrap'},
   hIcon:{width:'56px',height:'56px',borderRadius:'14px',backgroundColor:'rgba(239,68,68,0.1)',border:'1px solid rgba(239,68,68,0.3)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0},
   eyebrow:{color:'#EF4444',fontSize:'12px',fontWeight:'700',letterSpacing:'2px',marginBottom:'4px'},
-  title:{fontFamily:'Rajdhani, sans-serif',fontSize:'36px',fontWeight:'700',color:'#fff',marginBottom:'4px'},
+  title:{fontFamily:'var(--font-display), sans-serif',fontSize:'36px',fontWeight:'700',color:'#fff',marginBottom:'4px'},
   sub:{color:'#8B8BA7',fontSize:'14px'},
   statBadge:{marginLeft:'auto',backgroundColor:'rgba(239,68,68,0.1)',border:'1px solid rgba(239,68,68,0.3)',borderRadius:'12px',padding:'12px 20px',textAlign:'center'},
-  statNum:{display:'block',fontSize:'28px',fontWeight:'700',color:'#EF4444',fontFamily:'Rajdhani, sans-serif'},
+  statNum:{display:'block',fontSize:'28px',fontWeight:'700',color:'#EF4444',fontFamily:'var(--font-display), sans-serif'},
   statLabel:{fontSize:'10px',color:'#8B8BA7',fontWeight:'700',letterSpacing:'1px',textTransform:'uppercase'},
   toast:{backgroundColor:'rgba(108,99,255,0.15)',border:'1px solid rgba(108,99,255,0.4)',color:'#A78BFA',padding:'12px 20px',borderRadius:'8px',marginBottom:'24px',fontSize:'14px',fontWeight:'500',textAlign:'center'},
   list:{display:'flex',flexDirection:'column',gap:'16px',maxWidth:'800px'},
@@ -155,7 +155,7 @@ const s = {
   cardTop:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'16px',flexWrap:'wrap',gap:'12px'},
   cardLeft:{display:'flex',alignItems:'center',gap:'14px'},
   icon:{width:'40px',height:'40px',borderRadius:'10px',display:'flex',alignItems:'center',justifyContent:'center'},
-  cardTitle:{fontFamily:'Rajdhani, sans-serif',fontSize:'16px',fontWeight:'700',color:'#fff'},
+  cardTitle:{fontFamily:'var(--font-display), sans-serif',fontSize:'16px',fontWeight:'700',color:'#fff'},
   cardSub:{fontSize:'12px',color:'#8B8BA7',marginTop:'2px'},
   statusBadge:{fontSize:'11px',fontWeight:'700',padding:'4px 14px',borderRadius:'20px',letterSpacing:'0.5px'},
   reasonBox:{backgroundColor:'#0A0A18',borderRadius:'8px',padding:'14px',marginBottom:'12px'},
@@ -167,10 +167,10 @@ const s = {
   resolveBtn:{display:'flex',alignItems:'center',gap:'8px',justifyContent:'center',width:'100%',background:'linear-gradient(135deg,#6C63FF,#8B5CF6)',color:'#fff',border:'none',borderRadius:'8px',padding:'12px',fontSize:'14px',fontWeight:'700',cursor:'pointer'},
   empty:{display:'flex',flexDirection:'column',alignItems:'center',padding:'80px 20px'},
   denied:{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',minHeight:'60vh',gap:'12px'},
-  dTitle:{fontFamily:'Rajdhani, sans-serif',fontSize:'28px',fontWeight:'700',color:'#fff'},
+  dTitle:{fontFamily:'var(--font-display), sans-serif',fontSize:'28px',fontWeight:'700',color:'#fff'},
   overlay:{position:'fixed',inset:0,backgroundColor:'rgba(0,0,0,0.8)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1000},
   modal:{backgroundColor:'#0F0F1E',border:'1px solid rgba(108,99,255,0.3)',borderRadius:'16px',padding:'36px',width:'100%',maxWidth:'500px'},
-  mTitle:{fontFamily:'Rajdhani, sans-serif',fontSize:'24px',fontWeight:'700',color:'#fff',marginBottom:'6px'},
+  mTitle:{fontFamily:'var(--font-display), sans-serif',fontSize:'24px',fontWeight:'700',color:'#fff',marginBottom:'6px'},
   mSub:{color:'#8B8BA7',fontSize:'14px',marginBottom:'24px'},
   mField:{marginBottom:'16px'},
   mLabel:{display:'block',color:'#8B8BA7',fontSize:'11px',fontWeight:'700',letterSpacing:'1px',textTransform:'uppercase',marginBottom:'6px'},
