@@ -3,10 +3,11 @@
 BEGIN;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vault_demo') THEN
+    -- Set least-privilege attributes at creation; Supabase does not grant permission
+    -- to ALTER ROLE's LOGIN/SUPERUSER/CREATEDB/CREATEROLE/INHERIT attributes later.
     CREATE ROLE vault_demo LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
 END $$;
-ALTER ROLE vault_demo LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
 REVOKE ALL ON SCHEMA vault_app FROM vault_demo;
 REVOKE ALL ON ALL TABLES IN SCHEMA vault_app FROM vault_demo;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA vault_app FROM vault_demo;
