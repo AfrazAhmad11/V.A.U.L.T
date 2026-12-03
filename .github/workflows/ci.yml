@@ -92,8 +92,12 @@ jobs:
       - name: Verify container startup without database availability
         working-directory: .
         run: |
+          ca_base64="$(base64 -w0 "$RUNNER_TEMP/vault-test.crt")"
+          ca_sha256="$(sha256sum "$RUNNER_TEMP/vault-test.crt" | cut -d' ' -f1)"
           docker run -d --name vault-smoke -p 18081:18081 \
             -e PORT=18081 -e Demo__Public=true -e Database__Provider=Postgres \
+            -e Database__RootCertificateBase64="$ca_base64" \
+            -e Database__RootCertificateSha256="$ca_sha256" \
             -e Frontend__Origin=https://demo.example.invalid \
             -e Jwt__Key=ci-only-signing-key-never-use-for-a-deployment \
             -e 'ConnectionStrings__DefaultConnection=Host=127.0.0.1;Port=1;Database=unavailable;Username=unavailable;SSL Mode=VerifyFull' \
