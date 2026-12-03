@@ -82,7 +82,7 @@ public class TournamentRegistrationTests
             Assert.IsType<OkObjectResult>(await Controller(read, 1).GetById(persisted.TournamentId)).Value);
         Assert.Equal(expected, single.StartsAt);
         var list = Assert.IsType<List<TournamentResponseDto>>(
-            Assert.IsType<OkObjectResult>(await Controller(read, 1).GetAll(null, null)).Value);
+            Assert.IsType<OkObjectResult>(await Controller(read, 1).GetAll(null, null, null)).Value);
         Assert.Equal(expected, list.Single(t => t.TournamentId == persisted.TournamentId).StartsAt);
     }
 

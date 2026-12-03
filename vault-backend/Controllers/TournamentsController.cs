@@ -21,7 +21,7 @@ namespace VaultBackend.Controllers
 
         // GET all tournaments (public)
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] string? tag, [FromQuery] string? city)
+        public async Task<IActionResult> GetAll([FromQuery] string? tag, [FromQuery] string? city, [FromQuery] string? gameTitle)
         {
             var query = _db.Tournaments
                 .Include(t => t.Organizer)
@@ -31,6 +31,8 @@ namespace VaultBackend.Controllers
                 query = query.Where(t => t.GameTag == tag);
             if (!string.IsNullOrEmpty(city))
                 query = query.Where(t => t.City == city);
+            if (!string.IsNullOrEmpty(gameTitle))
+                query = query.Where(t => t.GameTitle == gameTitle);
 
             var tournaments = await query
                 .OrderByDescending(t => t.CreatedAt)

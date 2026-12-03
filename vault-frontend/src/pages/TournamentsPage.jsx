@@ -3,26 +3,17 @@ import { getTournaments, joinTournament } from '../api/tournaments'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../api/config'
 import { Chip } from '@mui/material'
+import { competitiveGames } from '../data/competitiveGames'
 
-const gameImages = {
-  'Valorant': '/valorant.png',
-  'Tekken 8': 'https://cdn.cloudflare.steamstatic.com/steam/apps/1778820/header.jpg',
-  'EA FC 25': 'https://cdn.cloudflare.steamstatic.com/steam/apps/2195250/header.jpg',
-  'Call of Duty': 'https://cdn.cloudflare.steamstatic.com/steam/apps/1938090/header.jpg',
-  'Street Fighter 6': 'https://cdn.cloudflare.steamstatic.com/steam/apps/1364780/header.jpg',
-  'PUBG Mobile': 'https://cdn.cloudflare.steamstatic.com/steam/apps/578080/header.jpg',
-  'eFootball': 'https://cdn.cloudflare.steamstatic.com/steam/apps/1665460/header.jpg',
-}
-
-const tagColors = {
-  FPS: '#ff4655',
-  Fighting: '#f59e0b',
-  Sports: '#22c55e',
-  'Battle Royale': '#06b6d4',
-}
-
-const games = ['All', 'FPS', 'Fighting', 'Sports', 'Battle Royale']
+const gameImages = Object.fromEntries(competitiveGames.filter(game => game.img).map(game => [game.title, game.img]))
+const tagColors = Object.fromEntries(competitiveGames.map(game => [game.tag, game.color]))
+const genres = ['All', 'FPS', 'MOBA', 'Battle Royale', 'Fighting', 'Sports', 'Racing', 'Strategy']
 const cities = ['All Cities', 'Faisalabad', 'Lahore', 'Islamabad', 'Karachi']
+const buildTournamentFilters = (genre, gameTitle, city) => ({
+  ...(genre !== 'All' ? { tag: genre } : {}),
+  ...(gameTitle !== 'All titles' ? { gameTitle } : {}),
+  ...(city !== 'All Cities' ? { city } : {}),
+})
 
 /**
  * TournamentsPage Component
@@ -37,6 +28,7 @@ const cities = ['All Cities', 'Faisalabad', 'Lahore', 'Islamabad', 'Karachi']
 function TournamentsPage({ previewOnly = false }) {
   const [tournaments, setTournaments] = useState([])
   const [activeGame, setActiveGame] = useState('All')
+  const [activeGameTitle, setActiveGameTitle] = useState('All titles')
   const [activeCity, setActiveCity] = useState('All Cities')
   const [activeTab, setActiveTab] = useState('Open')
   const [loading, setLoading] = useState(true)
@@ -51,9 +43,7 @@ function TournamentsPage({ previewOnly = false }) {
     }
     const fetchTournaments = async () => {
       try {
-        const params = {}
-        if (activeGame !== 'All') params.tag = activeGame
-        if (activeCity !== 'All Cities') params.city = activeCity
+        const params = buildTournamentFilters(activeGame, activeGameTitle, activeCity)
         const res = await getTournaments(params)
         setTournaments(res.data)
       } catch (err) {
@@ -63,7 +53,7 @@ function TournamentsPage({ previewOnly = false }) {
       }
     }
     fetchTournaments()
-  }, [activeGame, activeCity, previewOnly])
+  }, [activeGame, activeGameTitle, activeCity, previewOnly])
 
   const handleJoin = async (id) => {
     const token = localStorage.getItem('token')
@@ -76,11 +66,7 @@ function TournamentsPage({ previewOnly = false }) {
       const res = await joinTournament(id)
       setJoinMsg(res.data.message)
       // Refresh tournaments to update slot counts
-      const updated = await getTournaments(
-        activeGame !== 'All' || activeCity !== 'All Cities'
-          ? { tag: activeGame !== 'All' ? activeGame : undefined, city: activeCity !== 'All Cities' ? activeCity : undefined }
-          : {}
-      )
+      const updated = await getTournaments(buildTournamentFilters(activeGame, activeGameTitle, activeCity))
       setTournaments(updated.data)
     } catch (err) {
       setJoinMsg(err.response?.data?.message || 'Failed to join tournament.')
@@ -105,11 +91,7 @@ function TournamentsPage({ previewOnly = false }) {
       await api.put('/tournaments/' + editModal.tournamentId, editModal)
       setJoinMsg('Tournament updated successfully.')
       setEditModal(null)
-      const res = await getTournaments(
-        activeGame !== 'All' || activeCity !== 'All Cities'
-          ? { tag: activeGame !== 'All' ? activeGame : undefined, city: activeCity !== 'All Cities' ? activeCity : undefined }
-          : {}
-      )
+      const res = await getTournaments(buildTournamentFilters(activeGame, activeGameTitle, activeCity))
       setTournaments(res.data)
     } catch (err) {
       setJoinMsg(err.response?.data?.message || 'Failed to update tournament.')
@@ -156,16 +138,37 @@ function TournamentsPage({ previewOnly = false }) {
         <div style={styles.toast}>{joinMsg}</div>
       )}
 
+      {/* Game library */}
+      <section style={styles.gameLibrary} aria-labelledby="game-library-title">
+        <div style={styles.gameLibraryHeading}>
+          <div>
+            <p style={styles.eyebrow}>COMPETITIVE TITLES</p>
+            <h2 id="game-library-title" style={styles.gameLibraryTitle}>Choose a game</h2>
+          </div>
+          <p style={styles.gameLibraryCopy}>Pick a title to filter published tournaments. New events appear when organizers post them.</p>
+        </div>
+        <div style={styles.gameChoices} role="group" aria-label="Filter tournaments by game">
+          <button type="button" aria-pressed={activeGameTitle === 'All titles'} onClick={() => setActiveGameTitle('All titles')} style={{ ...styles.gameChoice, borderColor: activeGameTitle === 'All titles' ? '#8b7bff' : 'rgba(108,99,255,0.18)', backgroundColor: activeGameTitle === 'All titles' ? 'rgba(108,99,255,0.15)' : '#0f0f1e' }}>
+            <span style={styles.gameShort}>ALL</span><span style={styles.gameChoiceTitle}>All titles</span><span style={styles.gameChoiceGenre}>Browse every game</span>
+          </button>
+          {competitiveGames.map(game => (
+            <button key={game.title} type="button" aria-pressed={activeGameTitle === game.title} onClick={() => setActiveGameTitle(game.title)} style={{ ...styles.gameChoice, borderColor: activeGameTitle === game.title ? game.color : 'rgba(108,99,255,0.18)', backgroundColor: activeGameTitle === game.title ? game.color + '18' : '#0f0f1e' }}>
+              <span style={{ ...styles.gameShort, color: game.color }}>{game.short}</span><span style={styles.gameChoiceTitle}>{game.title}</span><span style={{ ...styles.gameChoiceGenre, color: game.color }}>{game.tag}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Filters */}
       <div style={styles.filters} className="mobile-stack">
-        <div style={styles.filterGroup}>
-          {games.map(g => (
-            <button key={g} onClick={() => setActiveGame(g)} style={{
+        <div style={styles.filterGroup} role="group" aria-label="Filter by genre">
+          {genres.map(g => (
+            <button key={g} type="button" aria-pressed={activeGame === g} onClick={() => setActiveGame(g)} style={{
               ...styles.filterBtn,
               backgroundColor: activeGame === g ? '#6c63ff' : 'rgba(108,99,255,0.08)',
               color: activeGame === g ? '#fff' : '#8b8ba7',
               border: `1px solid ${activeGame === g ? '#6c63ff' : 'rgba(108,99,255,0.2)'}`,
-            }}>{g}</button>
+            }}>{g === 'All' ? 'All genres' : g}</button>
           ))}
         </div>
         <select value={activeCity} onChange={e => setActiveCity(e.target.value)} style={{...styles.select, width: {xs: '100%', sm: 'auto'}}}>
@@ -182,7 +185,7 @@ function TournamentsPage({ previewOnly = false }) {
           Tournament listings are unavailable in this frontend-only preview because the backend and database are not connected.
         </p>
       ) : tournaments.filter(t => activeTab === 'Open' ? !t.targetInstitution : t.targetInstitution).length === 0 ? (
-        <p style={{ color: '#8b8ba7', textAlign: 'center', padding: '60px' }}>No tournaments found for this category. Check back soon!</p>
+        <p style={{ color: '#8b8ba7', textAlign: 'center', padding: '60px' }}>No tournaments match these filters yet. Clear filters or check back when organizers publish an event.</p>
       ) : (
         /* Cards */
         <div style={styles.grid}>
@@ -288,6 +291,15 @@ const styles = {
   title: { fontFamily: 'var(--font-display), sans-serif', fontSize: '48px', fontWeight: '700', color: '#fff', letterSpacing: '1px', marginBottom: '8px' },
   sub: { color: '#8b8ba7', fontSize: '16px' },
   toast: { backgroundColor: 'rgba(108,99,255,0.15)', border: '1px solid rgba(108,99,255,0.4)', color: '#a78bfa', padding: '12px 20px', borderRadius: '8px', marginBottom: '24px', fontSize: '14px', fontWeight: '500', textAlign: 'center' },
+  gameLibrary: { marginBottom: '30px', padding: '22px', border: '1px solid rgba(108,99,255,0.16)', borderRadius: '14px', background: 'linear-gradient(135deg, rgba(108,99,255,0.08), rgba(15,15,30,0.92) 48%)' },
+  gameLibraryHeading: { display: 'flex', justifyContent: 'space-between', alignItems: 'end', gap: '18px', flexWrap: 'wrap', marginBottom: '18px' },
+  gameLibraryTitle: { fontFamily: 'var(--font-display), sans-serif', color: '#fff', fontSize: '24px', margin: 0 },
+  gameLibraryCopy: { color: '#8b8ba7', fontSize: '13px', maxWidth: '430px', lineHeight: 1.6, margin: 0 },
+  gameChoices: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(138px, 1fr))', gap: '9px' },
+  gameChoice: { minHeight: '84px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '3px', padding: '10px 12px', border: '1px solid', borderRadius: '9px', color: '#fff', cursor: 'pointer', textAlign: 'left', transition: 'border-color 0.18s, background-color 0.18s' },
+  gameShort: { color: '#a78bfa', fontSize: '11px', fontWeight: '800', letterSpacing: '1px' },
+  gameChoiceTitle: { color: '#f3f3fb', fontSize: '12px', fontWeight: '700', lineHeight: 1.25 },
+  gameChoiceGenre: { color: '#8b8ba7', fontSize: '9px', fontWeight: '700', letterSpacing: '.7px', textTransform: 'uppercase' },
   filters: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px', flexWrap: 'wrap', gap: '16px' },
   filterGroup: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
   filterBtn: { padding: '8px 18px', borderRadius: '6px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s', letterSpacing: '0.3px' },
