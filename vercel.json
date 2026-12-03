@@ -17,6 +17,7 @@
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
     { "source": "/tournamentHub", "destination": { "service": "backend" } },
     { "source": "/tournamentHub/(.*)", "destination": { "service": "backend" } },
+    { "source": "/health/(.*)", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }
