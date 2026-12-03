@@ -9,9 +9,8 @@ const gameImages = Object.fromEntries(competitiveGames.filter(game => game.img).
 const tagColors = Object.fromEntries(competitiveGames.map(game => [game.tag, game.color]))
 const genres = ['All', 'FPS', 'MOBA', 'Battle Royale', 'Fighting', 'Sports', 'Racing', 'Strategy']
 const cities = ['All Cities', 'Faisalabad', 'Lahore', 'Islamabad', 'Karachi']
-const buildTournamentFilters = (genre, gameTitle, city) => ({
+const buildTournamentFilters = (genre, city) => ({
   ...(genre !== 'All' ? { tag: genre } : {}),
-  ...(gameTitle !== 'All titles' ? { gameTitle } : {}),
   ...(city !== 'All Cities' ? { city } : {}),
 })
 
@@ -28,7 +27,6 @@ const buildTournamentFilters = (genre, gameTitle, city) => ({
 function TournamentsPage({ previewOnly = false }) {
   const [tournaments, setTournaments] = useState([])
   const [activeGame, setActiveGame] = useState('All')
-  const [activeGameTitle, setActiveGameTitle] = useState('All titles')
   const [activeCity, setActiveCity] = useState('All Cities')
   const [activeTab, setActiveTab] = useState('Open')
   const [loading, setLoading] = useState(true)
@@ -43,7 +41,7 @@ function TournamentsPage({ previewOnly = false }) {
     }
     const fetchTournaments = async () => {
       try {
-        const params = buildTournamentFilters(activeGame, activeGameTitle, activeCity)
+        const params = buildTournamentFilters(activeGame, activeCity)
         const res = await getTournaments(params)
         setTournaments(res.data)
       } catch (err) {
@@ -53,7 +51,7 @@ function TournamentsPage({ previewOnly = false }) {
       }
     }
     fetchTournaments()
-  }, [activeGame, activeGameTitle, activeCity, previewOnly])
+  }, [activeGame, activeCity, previewOnly])
 
   const handleJoin = async (id) => {
     const token = localStorage.getItem('token')
@@ -138,27 +136,6 @@ function TournamentsPage({ previewOnly = false }) {
         <div style={styles.toast}>{joinMsg}</div>
       )}
 
-      {/* Game library */}
-      <section style={styles.gameLibrary} aria-labelledby="game-library-title">
-        <div style={styles.gameLibraryHeading}>
-          <div>
-            <p style={styles.eyebrow}>COMPETITIVE TITLES</p>
-            <h2 id="game-library-title" style={styles.gameLibraryTitle}>Choose a game</h2>
-          </div>
-          <p style={styles.gameLibraryCopy}>Pick a title to filter published tournaments. New events appear when organizers post them.</p>
-        </div>
-        <div style={styles.gameChoices} role="group" aria-label="Filter tournaments by game">
-          <button type="button" aria-pressed={activeGameTitle === 'All titles'} onClick={() => setActiveGameTitle('All titles')} style={{ ...styles.gameChoice, borderColor: activeGameTitle === 'All titles' ? '#8b7bff' : 'rgba(108,99,255,0.18)', backgroundColor: activeGameTitle === 'All titles' ? 'rgba(108,99,255,0.15)' : '#0f0f1e' }}>
-            <span style={styles.gameShort}>ALL</span><span style={styles.gameChoiceTitle}>All titles</span><span style={styles.gameChoiceGenre}>Browse every game</span>
-          </button>
-          {competitiveGames.map(game => (
-            <button key={game.title} type="button" aria-pressed={activeGameTitle === game.title} onClick={() => setActiveGameTitle(game.title)} style={{ ...styles.gameChoice, borderColor: activeGameTitle === game.title ? game.color : 'rgba(108,99,255,0.18)', backgroundColor: activeGameTitle === game.title ? game.color + '18' : '#0f0f1e' }}>
-              <span style={{ ...styles.gameShort, color: game.color }}>{game.short}</span><span style={styles.gameChoiceTitle}>{game.title}</span><span style={{ ...styles.gameChoiceGenre, color: game.color }}>{game.tag}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
       {/* Filters */}
       <div style={styles.filters} className="mobile-stack">
         <div style={styles.filterGroup} role="group" aria-label="Filter by genre">
@@ -185,7 +162,21 @@ function TournamentsPage({ previewOnly = false }) {
           Tournament listings are unavailable in this frontend-only preview because the backend and database are not connected.
         </p>
       ) : tournaments.filter(t => activeTab === 'Open' ? !t.targetInstitution : t.targetInstitution).length === 0 ? (
-        <p style={{ color: '#8b8ba7', textAlign: 'center', padding: '60px' }}>No tournaments match these filters yet. Clear filters or check back when organizers publish an event.</p>
+        <section style={styles.emptyState} aria-labelledby="empty-state-title">
+          <div style={styles.emptyStateCopy}>
+            <p style={styles.eyebrow}>YOUR NEXT MATCH STARTS HERE</p>
+            <h2 id="empty-state-title" style={styles.emptyStateTitle}>No tournaments match these filters yet.</h2>
+            <p style={styles.emptyStateText}>Clear filters or check back when organizers publish an event.</p>
+          </div>
+          <div style={styles.emptyGameGrid} aria-label="Competitive games">
+            {competitiveGames.filter(game => game.img).map(game => (
+              <article key={game.title} style={styles.emptyGameCard}>
+                <img src={game.img} alt={game.title} loading="lazy" style={styles.emptyGameImage} onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
+                <span style={{ ...styles.emptyGameLabel, borderColor: game.color + '66' }}>{game.title}</span>
+              </article>
+            ))}
+          </div>
+        </section>
       ) : (
         /* Cards */
         <div style={styles.grid}>
@@ -300,6 +291,14 @@ const styles = {
   gameShort: { color: '#a78bfa', fontSize: '11px', fontWeight: '800', letterSpacing: '1px' },
   gameChoiceTitle: { color: '#f3f3fb', fontSize: '12px', fontWeight: '700', lineHeight: 1.25 },
   gameChoiceGenre: { color: '#8b8ba7', fontSize: '9px', fontWeight: '700', letterSpacing: '.7px', textTransform: 'uppercase' },
+  emptyState: { marginTop: '8px', padding: '28px', border: '1px solid rgba(108,99,255,0.18)', borderRadius: '16px', background: 'linear-gradient(145deg, rgba(108,99,255,0.08), rgba(15,15,30,0.94) 55%)' },
+  emptyStateCopy: { textAlign: 'center', margin: '0 auto 24px', maxWidth: '620px' },
+  emptyStateTitle: { fontFamily: 'var(--font-display), sans-serif', fontSize: 'clamp(22px, 4vw, 30px)', color: '#fff', margin: '4px 0 8px' },
+  emptyStateText: { color: '#a3a3bd', fontSize: '14px', lineHeight: 1.6, margin: 0 },
+  emptyGameGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '12px' },
+  emptyGameCard: { position: 'relative', height: '118px', overflow: 'hidden', background: '#141426', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px' },
+  emptyGameImage: { width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: 0.82 },
+  emptyGameLabel: { position: 'absolute', left: '9px', bottom: '9px', maxWidth: 'calc(100% - 18px)', padding: '5px 8px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#fff', background: 'rgba(6,6,16,0.82)', border: '1px solid', borderRadius: '6px', fontSize: '11px', fontWeight: '700', backdropFilter: 'blur(8px)' },
   filters: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px', flexWrap: 'wrap', gap: '16px' },
   filterGroup: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
   filterBtn: { padding: '8px 18px', borderRadius: '6px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', transition: 'all 0.2s', letterSpacing: '0.3px' },
