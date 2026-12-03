@@ -22,8 +22,8 @@ if (publicDemo && (builder.Configuration.GetValue<bool>("Payments:EnableMockMode
     throw new InvalidOperationException("Public demo must not configure Stripe or mock payments.");
 if (Environment.GetEnvironmentVariable("PORT") is { } renderPort)
 {
-    if (!int.TryParse(renderPort, out var port) || port is < 1024 or > 65535)
-        throw new InvalidOperationException("PORT must be an unprivileged TCP port.");
+    if (!int.TryParse(renderPort, out var port) || port is < 1 or > 65535)
+        throw new InvalidOperationException("PORT must be a valid TCP port.");
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }
 
