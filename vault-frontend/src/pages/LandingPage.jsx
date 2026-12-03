@@ -45,7 +45,7 @@ const features = [
 
 function LandingPage() {
   return (
-    <main className="vault-home">
+    <main id="main-content" className="vault-home">
       <section className="vault-hero">
         <div className="vault-hero-grid" aria-hidden="true" />
         <div className="vault-hero-copy">
@@ -67,7 +67,7 @@ function LandingPage() {
           </p>
         </div>
 
-        <div className="vault-hero-art" aria-label="Illustrative tournament bracket preview">
+        <div className="vault-hero-art" role="img" aria-label="Illustrative tournament bracket preview">
           <div className="vault-art-glow" aria-hidden="true" />
           <div className="vault-preview-card">
             <div className="vault-preview-top">
@@ -99,8 +99,8 @@ function LandingPage() {
               <span>01 — 03</span>
             </div>
           </div>
-          <div className="vault-float-chip vault-chip-top"><span>⌘</span> COMMUNITY FIRST</div>
-          <div className="vault-float-chip vault-chip-bottom"><span>↗</span> YOUR NEXT MATCH STARTS HERE</div>
+          <div className="vault-float-chip vault-chip-top" aria-hidden="true"><span>⌘</span> COMMUNITY FIRST</div>
+          <div className="vault-float-chip vault-chip-bottom" aria-hidden="true"><span>↗</span> YOUR NEXT MATCH STARTS HERE</div>
         </div>
       </section>
 

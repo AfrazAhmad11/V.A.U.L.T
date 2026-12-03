@@ -1,5 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
+import { PUBLIC_DEMO } from '../api/config'
+import './Navbar.css'
 
 function Navbar({ previewOnly = false }) {
   const location = useLocation()
@@ -33,6 +35,19 @@ function Navbar({ previewOnly = false }) {
   }
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+
+  useEffect(() => {
+    setIsMobileMenuOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return undefined
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setIsMobileMenuOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [isMobileMenuOpen])
   const isOrganizer = user?.role === 'Organizer' || user?.role === 'Admin'
 
   const navLinks = [
@@ -44,6 +59,10 @@ function Navbar({ previewOnly = false }) {
     { path: '/profile', label: 'Profile', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> },
   ]
 
+  const visibleNavLinks = previewOnly
+    ? navLinks.filter(({ path }) => path === '/' || path === '/tournaments')
+    : navLinks.filter(({ path }) => path !== '/' && (!PUBLIC_DEMO || (path !== '/shop' && path !== '/wallet')) && (path !== '/profile' || Boolean(user)))
+
   if (!previewOnly && isOrganizer) {
     navLinks.push(
       { path: '/disputes', label: 'Disputes', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> },
@@ -51,7 +70,8 @@ function Navbar({ previewOnly = false }) {
   }
 
   return (
-    <nav 
+    <nav
+      aria-label="Main navigation"
       className="navbar"
       style={{
         ...styles.nav,
@@ -69,8 +89,12 @@ function Navbar({ previewOnly = false }) {
 
       {/* Mobile Toggle */}
       <button 
+        type="button"
         className="mobile-toggle"
         style={styles.mobileToggle}
+        aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        aria-expanded={isMobileMenuOpen}
+        aria-controls="primary-navigation"
         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -83,14 +107,16 @@ function Navbar({ previewOnly = false }) {
       </button>
 
       {/* Nav Links */}
-      <div 
+      <div
+        id="primary-navigation"
         className={isMobileMenuOpen ? "nav-links-mobile" : "nav-links-desktop"}
         style={isMobileMenuOpen ? styles.linksMobile : styles.links}
       >
-        {(previewOnly ? navLinks.filter(({ path }) => path === '/' || path === '/tournaments') : navLinks).map(({ path, label, icon }) => (
+        {visibleNavLinks.map(({ path, label, icon }) => (
           <Link 
             key={path} 
-            to={path} 
+            to={path}
+            aria-current={isActive(path) ? 'page' : undefined}
             onClick={() => setIsMobileMenuOpen(false)}
             style={{
               ...styles.link,
