@@ -2,16 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api/config'
 import { Switch, FormControlLabel } from '@mui/material'
+import { competitiveGames } from '../data/competitiveGames'
 
-const gameOptions = [
-  { title: 'Valorant', tag: 'FPS', color: '#ff4655', img: '/valorant.png' },
-  { title: 'Tekken 8', tag: 'Fighting', color: '#f59e0b', img: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1778820/header.jpg' },
-  { title: 'EA FC 25', tag: 'Sports', color: '#22c55e', img: 'https://cdn.cloudflare.steamstatic.com/steam/apps/2195250/header.jpg' },
-  { title: 'Call of Duty', tag: 'FPS', color: '#ff4655', img: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1938090/header.jpg' },
-  { title: 'Street Fighter 6', tag: 'Fighting', color: '#f59e0b', img: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1364780/header.jpg' },
-  { title: 'PUBG Mobile', tag: 'Battle Royale', color: '#06b6d4', img: 'https://cdn.cloudflare.steamstatic.com/steam/apps/578080/header.jpg' },
-  { title: 'eFootball', tag: 'Sports', color: '#3b82f6', img: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1665460/header.jpg' },
-]
+const gameOptions = competitiveGames
 const cities = ['Faisalabad','Lahore','Islamabad','Karachi','Multan','Peshawar','Rawalpindi']
 const slotOptions = [4, 8, 16, 32, 64]
 
@@ -80,11 +73,13 @@ function CreateTournamentPage() {
         <h3 style={s.secTitle}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6C63FF" strokeWidth="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 12h4M8 10v4"/><circle cx="15" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg> Select Game</h3>
         <div style={s.gameGrid}>
           {gameOptions.map(g => (
-            <div key={g.title} onClick={()=>selectGame(g)} style={{...s.gameCard, borderColor:form.gameTitle===g.title?g.color:'rgba(108,99,255,0.15)', backgroundColor:form.gameTitle===g.title?g.color+'15':'#0A0A18', boxShadow:form.gameTitle===g.title?`0 0 20px ${g.color}22`:'none'}}>
-              <img src={g.img} alt={g.title} style={{width:'100%',height:'60px',objectFit:'cover',borderRadius:'6px',marginBottom:'4px'}} />
+            <button type="button" key={g.title} aria-pressed={form.gameTitle===g.title} onClick={()=>selectGame(g)} style={{...s.gameCard, fontFamily:'inherit', textAlign:'center', borderColor:form.gameTitle===g.title?g.color:'rgba(108,99,255,0.15)', backgroundColor:form.gameTitle===g.title?g.color+'15':'#0A0A18', boxShadow:form.gameTitle===g.title?`0 0 20px ${g.color}22`:'none'}}>
+              {g.img
+                ? <img src={g.img} alt="" style={{width:'100%',height:'60px',objectFit:'cover',borderRadius:'6px',marginBottom:'4px'}} onError={e => { e.currentTarget.style.display = 'none' }} />
+                : <span aria-hidden="true" style={{width:'100%',height:'60px',display:'grid',placeItems:'center',borderRadius:'6px',marginBottom:'4px',background:`linear-gradient(135deg, ${g.color}33, #0f0f1e)`,color:g.color,fontFamily:'var(--font-display), sans-serif',fontSize:'17px',fontWeight:'800'}}>{g.short}</span>}
               <span style={{color:form.gameTitle===g.title?'#fff':'#8B8BA7',fontSize:'13px',fontWeight:'700'}}>{g.title}</span>
               <span style={{color:g.color,fontSize:'10px',fontWeight:'700',letterSpacing:'1px'}}>{g.tag}</span>
-            </div>
+            </button>
           ))}
         </div>
         <div style={s.fieldGroup}>
