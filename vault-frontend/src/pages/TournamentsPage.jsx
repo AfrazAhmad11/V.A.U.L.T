@@ -162,6 +162,7 @@ function TournamentsPage({ previewOnly = false }) {
           Tournament listings are unavailable in this frontend-only preview because the backend and database are not connected.
         </p>
       ) : tournaments.filter(t => activeTab === 'Open' ? !t.targetInstitution : t.targetInstitution).length === 0 ? (
+        {/* Empty result message with competitive game artwork */}
         <section style={styles.emptyState} aria-labelledby="empty-state-title">
           <div style={styles.emptyStateCopy}>
             <p style={styles.eyebrow}>YOUR NEXT MATCH STARTS HERE</p>
