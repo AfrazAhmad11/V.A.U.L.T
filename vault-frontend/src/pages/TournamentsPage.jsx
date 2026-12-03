@@ -34,7 +34,7 @@ const cities = ['All Cities', 'Faisalabad', 'Lahore', 'Islamabad', 'Karachi']
  * 3. Real-time slot tracking and registration progress.
  * 4. Administrative controls for Organizers (Create/Edit/Delete).
  */
-function TournamentsPage() {
+function TournamentsPage({ previewOnly = false }) {
   const [tournaments, setTournaments] = useState([])
   const [activeGame, setActiveGame] = useState('All')
   const [activeCity, setActiveCity] = useState('All Cities')
@@ -45,6 +45,10 @@ function TournamentsPage() {
   const user = JSON.parse(localStorage.getItem('user') || '{}')
 
   useEffect(() => {
+    if (previewOnly) {
+      setLoading(false)
+      return
+    }
     const fetchTournaments = async () => {
       try {
         const params = {}
@@ -59,7 +63,7 @@ function TournamentsPage() {
       }
     }
     fetchTournaments()
-  }, [activeGame, activeCity])
+  }, [activeGame, activeCity, previewOnly])
 
   const handleJoin = async (id) => {
     const token = localStorage.getItem('token')
@@ -173,6 +177,10 @@ function TournamentsPage() {
       {/* Loading */}
       {loading ? (
         <p style={{ color: '#8b8ba7', textAlign: 'center', padding: '60px' }}>Loading tournaments...</p>
+      ) : previewOnly ? (
+        <p role="status" style={{ color: '#c4b5fd', textAlign: 'center', padding: '60px' }}>
+          Tournament listings are unavailable in this frontend-only preview because the backend and database are not connected.
+        </p>
       ) : tournaments.filter(t => activeTab === 'Open' ? !t.targetInstitution : t.targetInstitution).length === 0 ? (
         <p style={{ color: '#8b8ba7', textAlign: 'center', padding: '60px' }}>No tournaments found for this category. Check back soon!</p>
       ) : (

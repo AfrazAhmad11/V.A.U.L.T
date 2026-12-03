@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 
-function Navbar() {
+function Navbar({ previewOnly = false }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [scrolled, setScrolled] = useState(false)
@@ -44,7 +44,7 @@ function Navbar() {
     { path: '/profile', label: 'Profile', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> },
   ]
 
-  if (isOrganizer) {
+  if (!previewOnly && isOrganizer) {
     navLinks.push(
       { path: '/disputes', label: 'Disputes', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> },
     )
@@ -87,7 +87,7 @@ function Navbar() {
         className={isMobileMenuOpen ? "nav-links-mobile" : "nav-links-desktop"}
         style={isMobileMenuOpen ? styles.linksMobile : styles.links}
       >
-        {navLinks.map(({ path, label, icon }) => (
+        {(previewOnly ? navLinks.filter(({ path }) => path === '/' || path === '/tournaments') : navLinks).map(({ path, label, icon }) => (
           <Link 
             key={path} 
             to={path} 
@@ -104,7 +104,7 @@ function Navbar() {
         ))}
         
         {/* Mobile Auth Links */}
-        {isMobileMenuOpen && (
+        {!previewOnly && isMobileMenuOpen && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginTop: '20px', width: '100%' }}>
             {user ? (
               <button onClick={handleLogout} style={styles.logoutBtn}>Logout</button>
@@ -119,7 +119,7 @@ function Navbar() {
       </div>
 
       {/* Auth Section Desktop */}
-      <div className="mobile-hide" style={styles.authBtns}>
+      <div className="mobile-hide" style={{ ...styles.authBtns, display: previewOnly ? 'none' : undefined }}>
         {user ? (
           <>
             <span style={styles.userInfo}>
