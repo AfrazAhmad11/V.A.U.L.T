@@ -1,6 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Exo+2:wght@300;400;500;600;700;800&display=swap');
-
 :root {
+  --font-display: 'Sora';
+  --font-body: 'DM Sans';
   --bg-primary: #060610;
   --bg-secondary: #0d0d1a;
   --bg-card: #0f0f1e;
@@ -15,7 +15,7 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  font-family: 'Exo 2', sans-serif;
+  font-family: var(--font-body), sans-serif;
   background-color: var(--bg-primary);
   color: var(--text-primary);
   overflow-x: hidden;
@@ -26,7 +26,7 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 2px; }
 
 input, select, textarea {
-  font-family: 'Exo 2', sans-serif;
+  font-family: var(--font-body), sans-serif;
 }
 
 /* --- Responsive Utilities --- */

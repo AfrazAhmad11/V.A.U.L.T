@@ -190,7 +190,7 @@ const styles = {
   logo: {
     display: 'flex', alignItems: 'center', gap: '10px',
     textDecoration: 'none', color: '#fff',
-    fontFamily: 'Rajdhani, sans-serif',
+    fontFamily: 'var(--font-display), sans-serif',
     fontSize: '22px', fontWeight: '700', letterSpacing: '3px',
   },
   logoIcon: { fontSize: '30px', color: '#6c63ff', fontWeight: '900' },

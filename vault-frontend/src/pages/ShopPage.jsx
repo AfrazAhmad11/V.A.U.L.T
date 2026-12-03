@@ -117,13 +117,13 @@ const styles = {
   page: { minHeight: '100vh', backgroundColor: '#060610', padding: '100px 60px 60px' },
   header: { marginBottom: '40px' },
   eyebrow: { color: '#FFD700', fontSize: '12px', fontWeight: '700', letterSpacing: '2px', marginBottom: '8px' },
-  title: { fontFamily: 'Rajdhani, sans-serif', fontSize: '48px', fontWeight: '700', color: '#fff', letterSpacing: '1px', marginBottom: '8px' },
+  title: { fontFamily: 'var(--font-display), sans-serif', fontSize: '48px', fontWeight: '700', color: '#fff', letterSpacing: '1px', marginBottom: '8px' },
   sub: { color: '#8b8ba7', fontSize: '16px' },
   centered: { minHeight: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: '#060610' },
 
   balanceCard: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#0F0F1E', padding: '24px 32px', borderRadius: '16px', border: '1px solid rgba(255,215,0,0.3)', marginBottom: '40px', background: 'linear-gradient(135deg, rgba(255,215,0,0.05), transparent)' },
   balanceLabel: { color: '#FFD700', fontSize: '12px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' },
-  balanceAmount: { fontFamily: 'Rajdhani, sans-serif', fontSize: '36px', fontWeight: '700', color: '#FFD700', margin: 0 },
+  balanceAmount: { fontFamily: 'var(--font-display), sans-serif', fontSize: '36px', fontWeight: '700', color: '#FFD700', margin: 0 },
   convertBtn: { backgroundColor: 'transparent', border: '1px solid #FFD700', color: '#FFD700', padding: '10px 24px', borderRadius: '8px', fontWeight: '700', textDecoration: 'none', transition: 'all 0.2s' },
 
   successBox: { backgroundColor: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.4)', padding: '24px', borderRadius: '12px', marginBottom: '40px', textAlign: 'center' },
@@ -136,7 +136,7 @@ const styles = {
   img: { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' },
   tag: { position: 'absolute', top: '16px', left: '16px', fontSize: '10px', fontWeight: '700', padding: '4px 12px', borderRadius: '6px', letterSpacing: '0.5px', backgroundColor: 'rgba(0,0,0,0.5)' },
   body: { padding: '24px' },
-  cardTitle: { fontFamily: 'Rajdhani, sans-serif', fontSize: '22px', fontWeight: '700', color: '#fff', margin: 0 },
+  cardTitle: { fontFamily: 'var(--font-display), sans-serif', fontSize: '22px', fontWeight: '700', color: '#fff', margin: 0 },
   cost: { color: '#FFD700', fontWeight: '700', fontSize: '18px' },
   buyBtn: { background: 'linear-gradient(135deg, #6C63FF, #8B5CF6)', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: '8px', fontWeight: '700', cursor: 'pointer' }
 }

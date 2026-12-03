@@ -310,7 +310,7 @@ function BracketPage() {
                                     <img src={`https://api.dicebear.com/7.x/bottts/svg?seed=${champion}`} alt="champion" style={{width:'64px',height:'64px',borderRadius:'50%',border:'3px solid #FFD700',backgroundColor:'#FFD70022'}} />
                                     <div>
                                         <p style={{color:'#FFD700',fontSize:'12px',fontWeight:'700',letterSpacing:'2px',marginBottom:'4px'}}>🏆 TOURNAMENT CHAMPION</p>
-                                        <h2 style={{fontFamily:'Rajdhani, sans-serif',fontSize:'28px',fontWeight:'700',color:'#fff',margin:0}}>{champion}</h2>
+                                        <h2 style={{fontFamily:'var(--font-display), sans-serif',fontSize:'28px',fontWeight:'700',color:'#fff',margin:0}}>{champion}</h2>
                                     </div>
                                 </div>
                             )}
@@ -495,21 +495,21 @@ const styles = {
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '48px', flexWrap: 'wrap', gap: '16px' },
   backLink: { color: '#6C63FF', textDecoration: 'none', fontSize: '14px', fontWeight: '600', marginTop: '8px' },
   eyebrow: { color: '#6C63FF', fontSize: '12px', fontWeight: '700', letterSpacing: '2px', marginBottom: '6px' },
-  title: { fontFamily: 'Rajdhani, sans-serif', fontSize: '42px', fontWeight: '700', color: '#fff', marginBottom: '6px' },
+  title: { fontFamily: 'var(--font-display), sans-serif', fontSize: '42px', fontWeight: '700', color: '#fff', marginBottom: '6px' },
   sub: { color: '#8B8BA7', fontSize: '15px' },
   legend: { display: 'flex', gap: '20px', alignItems: 'center' },
   legendItem: { display: 'flex', alignItems: 'center', gap: '6px' },
   legendDot: { width: '10px', height: '10px', borderRadius: '50%' },
 
   successBanner: { backgroundColor: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', color: '#22C55E', padding: '12px 20px', borderRadius: '8px', marginBottom: '24px', fontWeight: '600', textAlign: 'center' },
-  championBanner: { background: 'linear-gradient(135deg, rgba(255,215,0,0.2), rgba(255,165,0,0.15))', border: '1px solid rgba(255,215,0,0.5)', color: '#FFD700', padding: '16px 20px', borderRadius: '12px', marginBottom: '12px', fontWeight: '700', textAlign: 'center', fontSize: '18px', fontFamily: 'Rajdhani, sans-serif', letterSpacing: '1px', boxShadow: '0 0 30px rgba(255,215,0,0.1)' },
+  championBanner: { background: 'linear-gradient(135deg, rgba(255,215,0,0.2), rgba(255,165,0,0.15))', border: '1px solid rgba(255,215,0,0.5)', color: '#FFD700', padding: '16px 20px', borderRadius: '12px', marginBottom: '12px', fontWeight: '700', textAlign: 'center', fontSize: '18px', fontFamily: 'var(--font-display), sans-serif', letterSpacing: '1px', boxShadow: '0 0 30px rgba(255,215,0,0.1)' },
   championCard: { display: 'flex', alignItems: 'center', gap: '20px', backgroundColor: '#0F0F1E', border: '1px solid rgba(255,215,0,0.3)', borderRadius: '16px', padding: '24px 28px', marginBottom: '24px', boxShadow: '0 0 40px rgba(255,215,0,0.08)' },
 
   bracketContainer: { display: 'flex', gap: '32px', overflowX: 'auto', paddingBottom: '20px', alignItems: 'flex-start' },
 
   roundColumn: { display: 'flex', flexDirection: 'column', gap: '16px', minWidth: '240px' },
   roundTitle: {
-    fontFamily: 'Rajdhani, sans-serif', fontSize: '16px', fontWeight: '700',
+    fontFamily: 'var(--font-display), sans-serif', fontSize: '16px', fontWeight: '700',
     color: '#6C63FF', textAlign: 'center', padding: '8px 16px',
     backgroundColor: 'rgba(108,99,255,0.1)', borderRadius: '8px',
     border: '1px solid rgba(108,99,255,0.2)', letterSpacing: '0.5px'
@@ -526,8 +526,8 @@ const styles = {
   statusBadge: { fontSize: '10px', fontWeight: '700', padding: '3px 10px', borderRadius: '20px', letterSpacing: '0.5px' },
 
   playerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: '6px', marginBottom: '2px', transition: 'all 0.2s' },
-  playerName: { fontSize: '14px', fontFamily: 'Rajdhani, sans-serif' },
-  score: { fontSize: '18px', fontWeight: '700', color: '#6C63FF', fontFamily: 'Rajdhani, sans-serif' },
+  playerName: { fontSize: '14px', fontFamily: 'var(--font-display), sans-serif' },
+  score: { fontSize: '18px', fontWeight: '700', color: '#6C63FF', fontFamily: 'var(--font-display), sans-serif' },
 
   vsDivider: { display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0' },
   vsLine: { flex: 1, height: '1px', backgroundColor: 'rgba(255,255,255,0.06)' },
@@ -556,16 +556,16 @@ const styles = {
     backgroundColor: '#0F0F1E', border: '1px solid rgba(108,99,255,0.3)',
     borderRadius: '16px', padding: '36px', width: '100%', maxWidth: '460px'
   },
-  modalTitle: { fontFamily: 'Rajdhani, sans-serif', fontSize: '24px', fontWeight: '700', color: '#fff', marginBottom: '6px' },
+  modalTitle: { fontFamily: 'var(--font-display), sans-serif', fontSize: '24px', fontWeight: '700', color: '#fff', marginBottom: '6px' },
   modalSub: { color: '#8B8BA7', fontSize: '14px', marginBottom: '28px' },
   scoreRow: { display: 'flex', gap: '20px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '28px' },
   scoreField: { display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 },
-  scoreLabel: { color: '#fff', fontSize: '14px', fontWeight: '600', textAlign: 'center', fontFamily: 'Rajdhani, sans-serif' },
+  scoreLabel: { color: '#fff', fontSize: '14px', fontWeight: '600', textAlign: 'center', fontFamily: 'var(--font-display), sans-serif' },
   scoreInput: {
     backgroundColor: '#060610', border: '1px solid rgba(108,99,255,0.3)',
     borderRadius: '8px', padding: '12px', color: '#fff',
     fontSize: '24px', fontWeight: '700', textAlign: 'center',
-    outline: 'none', width: '100%', fontFamily: 'Rajdhani, sans-serif'
+    outline: 'none', width: '100%', fontFamily: 'var(--font-display), sans-serif'
   },
   modalBtns: { display: 'flex', gap: '12px' },
   cancelBtn: {
@@ -592,11 +592,11 @@ const styles = {
   timerBadge: { backgroundColor: 'rgba(108,99,255,0.15)', color: '#6C63FF', padding: '6px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: '700', border: '1px solid rgba(108,99,255,0.3)', letterSpacing: '0.5px' },
   waitingState: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '80px 40px', backgroundColor: '#0F0F1E', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)', textAlign: 'center', marginTop: '20px' },
   waitingIcon: { fontSize: '64px', marginBottom: '24px', filter: 'drop-shadow(0 0 20px rgba(108,99,255,0.3))' },
-  waitingTitle: { fontFamily: 'Rajdhani, sans-serif', fontSize: '32px', fontWeight: '700', color: '#fff', marginBottom: '12px' },
+  waitingTitle: { fontFamily: 'var(--font-display), sans-serif', fontSize: '32px', fontWeight: '700', color: '#fff', marginBottom: '12px' },
   waitingText: { color: '#8B8BA7', fontSize: '16px', lineHeight: '1.6', maxWidth: '500px', marginBottom: '40px' },
   statsRow: { display: 'flex', gap: '32px' },
   statBox: { display: 'flex', flexDirection: 'column', gap: '4px' },
-  statVal: { fontSize: '24px', fontWeight: '700', color: '#6C63FF', fontFamily: 'Rajdhani, sans-serif' },
+  statVal: { fontSize: '24px', fontWeight: '700', color: '#6C63FF', fontFamily: 'var(--font-display), sans-serif' },
   statLabel: { fontSize: '11px', color: '#8B8BA7', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px' },
 }
 
