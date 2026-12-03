@@ -53,7 +53,7 @@ function TournamentsPage({ previewOnly = false }) {
       }
     }
     fetchTournaments()
-  }, [activeGame, activeGameTitle, activeCity, previewOnly]
+  }, [activeGame, activeGameTitle, activeCity, previewOnly])
 
   const handleJoin = async (id) => {
     const token = localStorage.getItem('token')
