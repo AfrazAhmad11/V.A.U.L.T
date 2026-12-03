@@ -14,7 +14,7 @@ import WalletPage from './pages/WalletPage'
 import { PREVIEW_ONLY, PUBLIC_DEMO } from './api/config'
 
 const demoUnavailable = <p role="status" style={{ padding: 24 }}>
-  Unavailable in the public portfolio demo. No payments, credits, or real prizes.
+  Unavailable in the public demo. Payments, credits, and cash prizes are disabled.
 </p>
 
 const previewUnavailable = <p role="status" style={{ padding: 24 }}>
@@ -25,9 +25,6 @@ function App() {
   return (
     <Router>
       <Navbar previewOnly={PREVIEW_ONLY} />
-      {PUBLIC_DEMO && <p role="status" style={{ padding: '8px 24px', margin: 0 }}>
-        Portfolio demo only. No real money or prizes. Match administration is disabled.
-      </p>}
       {PREVIEW_ONLY && <p role="status" style={{ padding: '8px 24px', margin: 0 }}>
         Frontend preview only. Backend and database are not connected; sign-in, registration, tournament data, and actions are unavailable.
       </p>}
@@ -37,7 +34,7 @@ function App() {
           <Route path="/tournaments" element={<TournamentsPage previewOnly />} />
           <Route path="*" element={previewUnavailable} />
         </> : <>
-        <Route path="/" element={PUBLIC_DEMO ? <TournamentsPage /> : <LandingPage />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/profile" element={<ProfilePage />} />
