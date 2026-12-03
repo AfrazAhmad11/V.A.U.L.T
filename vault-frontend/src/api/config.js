@@ -12,6 +12,7 @@ import axios from 'axios'
 export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL ||
   (import.meta.env.DEV ? 'http://localhost:5223' : '')).replace(/\/$/, '')
 export const PUBLIC_DEMO = import.meta.env.VITE_PUBLIC_DEMO === 'true'
+export const PREVIEW_ONLY = import.meta.env.VITE_PREVIEW_ONLY === 'true'
 
 const API = axios.create({
   baseURL: BACKEND_URL + '/api',
