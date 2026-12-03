@@ -1,0 +1,15 @@
+.navbar a:focus-visible,
+.navbar button:focus-visible {
+  outline: 3px solid #56d5df;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.nav-links-desktop a:hover { color: #f7f7ff !important; }
+.nav-links-mobile a {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 10px !important;
+  border-radius: 8px;
+}
+.nav-links-mobile a:hover { background: rgba(108, 99, 255, .12); }
+.mobile-toggle { border-radius: 8px; }

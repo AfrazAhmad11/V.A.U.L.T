@@ -372,8 +372,8 @@
   .vault-preview-intro h2 { font-size: 29px; }
   .vault-preview-intro p { font-size: 10px; }
   .vault-bracket { grid-template-columns: 1fr .92fr .72fr; gap: 6px; }
-  .vault-match { min-height: 45px; padding: 5px; font-size: 7px; }
-  .vault-round-label { font-size: 6px; letter-spacing: .7px; }
+  .vault-match { min-height: 45px; padding: 5px; font-size: 8px; }
+  .vault-round-label { font-size: 7px; letter-spacing: .6px; }
   .vault-champion { gap: 4px; padding: 0 5px; font-size: 6px; }
   .vault-champion span { font-size: 14px; }
   .vault-chip-top { top: -1px; right: 0; }
@@ -396,4 +396,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .vault-home *, .vault-home *::before, .vault-home *::after { transition: none !important; }
+}
+
+.vault-home :focus-visible {
+  outline: 3px solid var(--home-cyan);
+  outline-offset: 4px;
+  border-radius: 5px;
 }
